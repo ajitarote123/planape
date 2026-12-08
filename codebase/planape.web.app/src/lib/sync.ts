@@ -3,7 +3,16 @@ import { db } from './db';
 import { useAuthStore } from '@/store/authStore';
 import { useGamificationStore } from '@/store/gamificationStore';
 import { useModuleStore } from '@/store/moduleStore';
-import type { ModuleSlug, TaskRecord, SubtaskRecord, UserProfile } from '@/types';
+import type {
+  BudgetRecord,
+  HabitLogRecord,
+  HabitRecord,
+  ModuleSlug,
+  SubtaskRecord,
+  TaskRecord,
+  TransactionRecord,
+  UserProfile,
+} from '@/types';
 
 interface ServerTaskPayload {
   uuid: string;
@@ -31,6 +40,49 @@ interface ServerSubtaskPayload {
   title: string;
   is_done: boolean;
   sort_order: number;
+  client_updated_at: string;
+  deleted_at?: string | null;
+}
+
+interface ServerHabitPayload {
+  uuid: string;
+  name: string;
+  category: string;
+  target_frequency: 'daily' | 'weekdays' | 'weekly';
+  current_streak: number;
+  longest_streak: number;
+  client_updated_at: string;
+  deleted_at?: string | null;
+}
+
+interface ServerHabitLogPayload {
+  uuid: string;
+  habit_uuid: string;
+  log_date: string;
+  completed_at: string;
+  client_updated_at: string;
+  deleted_at?: string | null;
+}
+
+interface ServerTransactionPayload {
+  uuid: string;
+  type: 'income' | 'expense';
+  amount_paise: number;
+  category: string;
+  payment_method?: 'upi' | 'bank' | 'card' | 'cash' | null;
+  note?: string | null;
+  is_recurring: boolean;
+  recurrence_rule?: 'daily' | 'weekdays' | 'weekly' | 'monthly' | null;
+  transacted_at: string;
+  client_updated_at: string;
+  deleted_at?: string | null;
+}
+
+interface ServerBudgetPayload {
+  uuid: string;
+  category: string;
+  amount_paise: number;
+  month_year: string;
   client_updated_at: string;
   deleted_at?: string | null;
 }
@@ -166,33 +218,23 @@ export async function syncPendingQueue(): Promise<{ synced: number }> {
         unlocked_modules: ModuleSlug[];
         tasks?: ServerTaskPayload[];
         subtasks?: ServerSubtaskPayload[];
+        habits?: ServerHabitPayload[];
+        habit_logs?: ServerHabitLogPayload[];
+        transactions?: ServerTransactionPayload[];
+        budgets?: ServerBudgetPayload[];
       };
 
       await db.transaction(
         'rw',
         [db.tasks, db.subtasks, db.habits, db.habitLogs, db.transactions, db.budgets, db.gamificationEvents, db.meta],
         async () => {
-          for (const t of pendingTasks) {
-            await db.tasks.update(t.uuid, { syncStatus: 'synced' });
-          }
-          for (const s of pendingSubtasks) {
-            await db.subtasks.update(s.uuid, { syncStatus: 'synced' });
-          }
-          for (const h of pendingHabits) {
-            await db.habits.update(h.uuid, { syncStatus: 'synced' });
-          }
-          for (const l of pendingHabitLogs) {
-            await db.habitLogs.update(l.uuid, { syncStatus: 'synced' });
-          }
-          for (const tx of pendingTransactions) {
-            await db.transactions.update(tx.uuid, { syncStatus: 'synced' });
-          }
-          for (const b of pendingBudgets) {
-            await db.budgets.update(b.uuid, { syncStatus: 'synced' });
-          }
-          for (const ev of pendingEvents) {
-            await db.gamificationEvents.update(ev.uuid, { synced: 1 });
-          }
+          for (const t of pendingTasks) await db.tasks.update(t.uuid, { syncStatus: 'synced' });
+          for (const s of pendingSubtasks) await db.subtasks.update(s.uuid, { syncStatus: 'synced' });
+          for (const h of pendingHabits) await db.habits.update(h.uuid, { syncStatus: 'synced' });
+          for (const l of pendingHabitLogs) await db.habitLogs.update(l.uuid, { syncStatus: 'synced' });
+          for (const tx of pendingTransactions) await db.transactions.update(tx.uuid, { syncStatus: 'synced' });
+          for (const b of pendingBudgets) await db.budgets.update(b.uuid, { syncStatus: 'synced' });
+          for (const ev of pendingEvents) await db.gamificationEvents.update(ev.uuid, { synced: 1 });
 
           for (const st of data.tasks ?? []) {
             const record: TaskRecord = {
@@ -230,6 +272,65 @@ export async function syncPendingQueue(): Promise<{ synced: number }> {
               syncStatus: 'synced',
             };
             await db.subtasks.put(subRecord);
+          }
+
+          for (const sh of data.habits ?? []) {
+            const habitRecord: HabitRecord = {
+              uuid: sh.uuid,
+              name: sh.name,
+              category: sh.category,
+              targetFrequency: sh.target_frequency,
+              currentStreak: sh.current_streak,
+              longestStreak: sh.longest_streak,
+              updatedAt: sh.client_updated_at,
+              deletedAt: sh.deleted_at ?? null,
+              syncStatus: 'synced',
+            };
+            await db.habits.put(habitRecord);
+          }
+
+          for (const sl of data.habit_logs ?? []) {
+            const logRecord: HabitLogRecord = {
+              uuid: sl.uuid,
+              habitUuid: sl.habit_uuid,
+              logDate: sl.log_date.slice(0, 10),
+              completedAt: sl.completed_at,
+              updatedAt: sl.client_updated_at,
+              deletedAt: sl.deleted_at ?? null,
+              syncStatus: 'synced',
+            };
+            await db.habitLogs.put(logRecord);
+          }
+
+          for (const stx of data.transactions ?? []) {
+            const txRecord: TransactionRecord = {
+              uuid: stx.uuid,
+              type: stx.type,
+              amountPaise: stx.amount_paise,
+              category: stx.category,
+              paymentMethod: stx.payment_method ?? null,
+              note: stx.note ?? null,
+              isRecurring: stx.is_recurring,
+              recurrenceRule: stx.recurrence_rule ?? null,
+              transactedAt: stx.transacted_at,
+              updatedAt: stx.client_updated_at,
+              deletedAt: stx.deleted_at ?? null,
+              syncStatus: 'synced',
+            };
+            await db.transactions.put(txRecord);
+          }
+
+          for (const sb of data.budgets ?? []) {
+            const bRecord: BudgetRecord = {
+              uuid: sb.uuid,
+              category: sb.category,
+              amountPaise: sb.amount_paise,
+              monthYear: sb.month_year,
+              updatedAt: sb.client_updated_at,
+              deletedAt: sb.deleted_at ?? null,
+              syncStatus: 'synced',
+            };
+            await db.budgets.put(bRecord);
           }
 
           await db.meta.put({ key: 'last_synced_at', value: data.server_time });

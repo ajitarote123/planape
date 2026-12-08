@@ -39,9 +39,10 @@ jobs:
       - name: Install npm dependencies
         working-directory: codebase/planape.web.app
         run: npm ci
-      - name: Build standalone & embedded PWAs
+      - name: Lint, build standalone & embedded PWAs
         working-directory: codebase/planape.web.app
         run: |
           cp .env.example .env.local
+          npm run lint
           npm run build
           npm run build:embedded

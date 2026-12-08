@@ -1,9 +1,11 @@
+import { useEffect, useState } from 'react';
 import { Link, NavLink, Outlet } from 'react-router-dom';
 import {
   BarChart3,
   Bell,
   CheckSquare,
   Coins,
+  Download,
   Eye,
   EyeOff,
   Flame,
@@ -13,9 +15,12 @@ import {
   Sparkles,
   UserCheck,
   Wallet,
+  WifiOff,
+  X,
 } from 'lucide-react';
 import planapeLogo from '@/assets/images/planape-logo.svg';
 import { MODULE_CATALOG } from '@/constants/modules';
+import { usePwaInstall } from '@/hooks/usePwaInstall';
 import { useAuthStore } from '@/store/authStore';
 import { useGamificationStore } from '@/store/gamificationStore';
 import { useModuleStore } from '@/store/moduleStore';
@@ -37,6 +42,19 @@ export function AppShell() {
   const { coins, gems, streakDays, freezesAvailable } = useGamificationStore();
   const { isGuest, user } = useAuthStore();
   const { privacyBlur, togglePrivacyBlur } = useThemeStore();
+  const { showBanner, install, dismiss } = usePwaInstall();
+  const [isOnline, setIsOnline] = useState(() => navigator.onLine);
+
+  useEffect(() => {
+    const onOnline = () => setIsOnline(true);
+    const onOffline = () => setIsOnline(false);
+    window.addEventListener('online', onOnline);
+    window.addEventListener('offline', onOffline);
+    return () => {
+      window.removeEventListener('online', onOnline);
+      window.removeEventListener('offline', onOffline);
+    };
+  }, []);
 
   const visibleModules = MODULE_CATALOG.filter((mod) => unlocked.includes(mod.slug));
   const showNav = visibleModules.length > 1;
@@ -47,11 +65,20 @@ export function AppShell() {
         <div className="mx-auto flex max-w-5xl items-center justify-between px-4 py-3">
           <Link to="/" className="flex items-center gap-2.5">
             <img src={planapeLogo} alt="PlanApe" className="h-8 w-8 rounded-lg" />
-            <div>
+            <div className="flex items-center gap-1.5">
               <span className="font-extrabold tracking-tight text-base">PlanApe</span>
               {isGuest && (
-                <span className="ml-2 rounded-full bg-bg-secondary px-2 py-0.5 text-[11px] font-medium text-text-secondary">
-                  Guest Offline
+                <span className="rounded-full bg-bg-secondary px-2 py-0.5 text-[11px] font-medium text-text-secondary">
+                  Guest
+                </span>
+              )}
+              {!isOnline && (
+                <span
+                  className="flex items-center gap-1 rounded-full bg-amber-500/15 px-2 py-0.5 text-[10px] font-bold text-amber-500"
+                  title="Working offline — changes saved in IndexedDB"
+                >
+                  <WifiOff className="h-3 w-3" />
+                  Offline
                 </span>
               )}
             </div>
@@ -160,6 +187,33 @@ export function AppShell() {
       </header>
 
       <main className="mx-auto w-full max-w-5xl flex-1 px-4 py-6">
+        {showBanner && (
+          <div className="mb-4 flex items-center justify-between gap-3 rounded-2xl border border-accent-primary/40 bg-accent-primary/10 px-4 py-3 text-xs">
+            <div className="flex items-center gap-2">
+              <Download className="h-4 w-4 shrink-0 text-accent-primary" />
+              <span className="font-semibold">
+                Install PlanApe on your home screen for instant offline access &amp; push reminders.
+              </span>
+            </div>
+            <div className="flex shrink-0 items-center gap-2">
+              <button
+                type="button"
+                onClick={install}
+                className="rounded-lg bg-accent-primary px-3 py-1.5 font-bold text-white"
+              >
+                Install
+              </button>
+              <button
+                type="button"
+                onClick={dismiss}
+                className="rounded-lg p-1 text-text-secondary hover:text-text-primary"
+                aria-label="Dismiss install prompt"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+          </div>
+        )}
         <Outlet />
       </main>
 

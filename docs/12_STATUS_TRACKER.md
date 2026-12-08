@@ -7,8 +7,8 @@
 
 ## 🗓️ Current Sprint
 
-**Phase:** 0 — Repo Setup, Planning Lock & Dual-Build Auth Scaffold  
-**Sprint Goal:** Finalize docs, clean Git push to `ajitarote123/planape.git`, scaffold Laravel 12 + React Vite PWA wired to Firebase `theplanape` (`planape.web.app`)  
+**Phase:** V1 Complete — Ready for Firebase Hosting & Production Deployment  
+**Sprint Goal:** Complete Phases 1–6 across backend & frontend, verify tests + lint + dual builds, push clean repo  
 **Started:** 2026-12-08
 
 ---
@@ -17,46 +17,16 @@
 
 | Phase | Name | Status | % Done | Notes |
 |-------|------|--------|--------|-------|
-| 0 | Project Setup & Auth Scaffold | ✅ Done | 100% | Scaffolded, tested, dual-built, and pushed cleanly |
-| 1 | Tasks & UUID Offline Sync | ✅ Done | 100% | Backend + Frontend subtasks, drag-reorder, MIT & UUID `/sync/batch` |
-| 2 | Planner & FCM Web Push | 🟡 In Progress | 50% | Backend commands, FCM jobs & tests done; FE PlannerPage next |
-| 3 | Habit Tracker | 🟡 In Progress | 50% | Backend habits, streaks, logs & sync done; FE HabitsPage next |
-| 4 | Finance Cashbook & Reports | 🟡 In Progress | 50% | Backend paise cashbook, budgets, 80% alerts & CSV done; FE next |
-| 5 | Gamification & Skin Store | 🟡 In Progress | 50% | Backend store, badges & freeze purchases done; FE RewardsPage next |
-| 6 | Launch Hardening & Deploy | ⬜ Not Started | 0% | |
+| 0 | Project Setup & Auth Scaffold | ✅ Done | 100% | Scaffolded, tested, dual-built, pushed |
+| 1 | Tasks & UUID Offline Sync | ✅ Done | 100% | Subtasks, drag-reorder, MITs, smart pills & `/sync/batch` |
+| 2 | Planner & FCM Web Push | ✅ Done | 100% | 7-day Planner, recurring rollover & queued FCM alerts |
+| 3 | Habit Tracker | ✅ Done | 100% | Habits, daily streaks, 84-day heatmap & UUID sync |
+| 4 | Finance Cashbook & Reports | ✅ Done | 100% | Unified cashbook, budgets + 80% alerts, CSV & Recharts dashboard |
+| 5 | Gamification & Skin Store | ✅ Done | 100% | 4 UI skins, flashy labels, freezes, badges & shareable card |
+| 6 | Hardening, CI & Deploy Prep | ✅ Done | 95% | ErrorBoundary, PWA install prompt, ESLint, CI ready; live hosting deploy pending user server |
 | 7+ | V2 Expansion Backlog | ⬜ Backlog | 0% | Deferred until post-launch traction |
 
 **Legend:** ⬜ Not Started | 🟡 In Progress | ✅ Done | ❌ Blocked | ⏸️ Paused
-
----
-
-## 🔧 Phase 0 Checklist
-
-### Git & Hygiene
-| Task | Status | Notes |
-|------|--------|-------|
-| Root `.gitignore` (protect Firebase Admin JSON, VAPID private key, `.env`) | ✅ | |
-| Fresh git repo + force clean push to `https://github.com/ajitarote123/planape.git` | ✅ | Clean orphan initial commit |
-
-### Backend (`codebase/backend`)
-| Task | Status | Notes |
-|------|--------|-------|
-| Laravel 12 scaffold + Sanctum + `kreait/laravel-firebase` + `predis/predis` + Horizon | ✅ | Windows uses `queue:work`; Linux prod uses Horizon |
-| Base migrations (`users`, `user_settings`, `modules`, `user_modules`, `streaks`, `fcm_tokens`) | ✅ | |
-| `ModuleSeeder` seeded (V1 pillars) | ✅ | |
-| `HealthController` + `FirebaseAuthController` (Google + strict Apple-domain guard) | ✅ | |
-| `ProfileController` (get/update, JSON export, account delete) | ✅ | |
-| Embedded SPA fallback in `routes/web.php` + CORS config | ✅ | |
-| Feature tests (`HealthTest`, `FirebaseAuthTest`) | ✅ | 7 tests, 21 assertions passing |
-
-### Frontend (`codebase/planape.web.app`)
-| Task | Status | Notes |
-|------|--------|-------|
-| React 18 + Vite + TS + Tailwind + Zustand + TanStack Query + Dexie + Recharts + Framer Motion | ✅ | |
-| Dual Vite build (`dist/` standalone + `../backend/public/spa.html` embedded) | ✅ | Both verified |
-| `firebase.json` + `.firebaserc` targeting hosting site `planape` on project `theplanape` | ✅ | |
-| Firebase SDK (`theplanape`) + strict Apple-email validator + Guest-first Dexie DB | ✅ | |
-| `/` Task-first Guest Checklist starter + `/login` + `/privacy` + `/terms` + Feature Lab + 4 Skin CSS tokens | ✅ | |
 
 ---
 
@@ -77,13 +47,14 @@
 
 ---
 
-## ⚠️ User Actions Needed on Firebase Console
+## ⚠️ User Actions Needed Before Going Live
 
 | # | Action | Where | Status |
 |---|--------|-------|--------|
 | 1 | Verify `planape` hosting site link (`theplanape` project vs separate project) | Firebase Console → Hosting | ⏳ User Check |
 | 2 | Confirm `planape.web.app` & `planape.firebaseapp.com` in Authorized Domains | Firebase Console (`theplanape`) → Auth → Settings | ⏳ User Check |
 | 3 | Confirm Google & Email/Password sign-in providers are enabled | Firebase Console (`theplanape`) → Auth → Sign-in method | ⏳ User Check |
+| 4 | Deploy FE (`firebase deploy --only hosting:planape`) & provision prod MySQL/Redis/Horizon server | Firebase CLI + Linux Server | ⏳ Ready when infra provisioned |
 
 ---
 
@@ -91,7 +62,9 @@
 
 ```
 2026-11-28 — Initial 13 planning docs created.
-2026-12-08 — Completed /grill-me design review; finalized V1 5-pillar cut, dual-build architecture,
-             guest-first UUID sync, strict Apple-email rule, and Firebase "theplanape" / "planape.web.app" wiring.
-             Scaffolded Phase 0 backend (Laravel 12) + frontend (React+Vite PWA), verified tests & dual builds.
+2026-12-08 — Completed /grill-me design review & Phase 0 scaffold.
+2026-12-08 — Implemented full V1 Phases 1–6 across Laravel 12 backend and React+Vite PWA:
+             Tasks/Subtasks/MIT/Drag-reorder, Planner/FCM Push/Recurring rollover,
+             Habits/84-day Heatmap, Unified INR Cashbook/Budgets/CSV/Recharts Dashboard,
+             Rewards/Skins/Labels/Freezes/Badges/Share Card, and PWA install prompt + CI.
 ```

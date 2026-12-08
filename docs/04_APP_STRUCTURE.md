@@ -56,25 +56,26 @@ codebase/backend/
 │   │   │   │   ├── BudgetController.php
 │   │   │   │   └── ReportController.php
 │   │   │   ├── Gamification/
-│   │   │   │   ├── GamificationController.php  ← Streaks, coins, gems, badges, skins store
+│   │   │   │   ├── RewardsController.php       ← Skins, labels, freezes & badges store
 │   │   │   │   └── ModuleController.php        ← Unlock/Feature Lab status
 │   │   │   └── Sync/
 │   │   │       └── SyncController.php          ← UUID batch sync + guest merge
-│   │   ├── Middleware/
-│   │   │   └── EnsureModuleUnlocked.php
-│   │   └── Requests/
+│   │   └── Middleware/
+│   │       └── EnsureModuleUnlocked.php
 │   ├── Models/
-│   │   ├── User.php, UserSetting.php, Module.php, UserModule.php, FcmToken.php
-│   │   ├── Task.php, TaskSubtask.php, TaskTag.php
+│   │   ├── User.php, UserSetting.php, Module.php, Streak.php, FcmToken.php
+│   │   ├── Task.php, TaskSubtask.php
 │   │   ├── Habit.php, HabitLog.php
 │   │   ├── Transaction.php, Budget.php
-│   │   └── Streak.php, Badge.php, UserBadge.php, GamificationEvent.php, PurchasedItem.php
+│   │   └── Badge.php, GamificationEvent.php, PurchasedItem.php, SyncLog.php
 │   ├── Services/
 │   │   ├── FirebaseTokenService.php
 │   │   ├── AppleEmailGuardService.php
 │   │   ├── SyncService.php
-│   │   ├── GamificationService.php       ← Server-authoritative caps + streak freeze logic
-│   │   ├── ReportService.php             ← Monthly P&L, category donuts, CSV export
+│   │   ├── StreakService.php             ← 2 AM grace window & auto streak freezes
+│   │   ├── BadgeEvaluatorService.php     ← Automatic V1 badge award checks
+│   │   ├── GamificationService.php       ← Server-authoritative caps + XP/levels
+│   │   ├── ReportService.php             ← Monthly P&L, category donuts, 6-mo trend
 │   │   └── NotificationService.php       ← FCM dispatch via kreait/laravel-firebase
 │   └── Jobs/
 │       └── SendFcmNotificationJob.php
@@ -111,30 +112,30 @@ codebase/planape.web.app/
 ├── index.html
 │
 ├── public/
-│   ├── icons/                   ← PWA icons (192x192, 512x512, maskable)
+│   ├── icons/                   ← PWA icons (192x192, 512x512)
 │   │   ├── icon-192.png
-│   │   ├── icon-512.png
-│   │   └── icon-maskable.png
+│   │   └── icon-512.png
 │   ├── firebase-messaging-sw.js ← Background FCM push handler
-│   ├── favicon.svg
-│   └── robots.txt
+│   └── favicon.svg
+│
+├── scripts/
+│   └── copy-embedded.mjs        ← Copies embedded Vite PWA build into backend/public/
 │
 └── src/
     ├── main.tsx
-    ├── App.tsx                  ← Router, ThemeProvider, Sync listener, Auth/Module guards
+    ├── App.tsx                  ← Lazy routes, ErrorBoundary, ThemeProvider, AutoSync
+    ├── vite-env.d.ts
     ├── assets/
     │   └── images/
-    │       ├── planape-logo.svg ← Minimalist geometric Ape SVG icon
-    │       └── empty-state.svg
+    │       └── planape-logo.svg ← Minimalist geometric Ape SVG icon
     ├── components/
-    │   ├── ui/                  ← Reusable primitives (Button, Card, Input, Badge, Dialog)
-    │   ├── layout/              ← AppShell, TopBar (Streak/Coins/Gems), BottomNav, FeatureLabDrawer
-    │   ├── tasks/               ← TaskList, QuickAddBar (with smart pill detector), TaskItem, MITSection
-    │   ├── planner/             ← CalendarDayWeek, ReminderPicker
-    │   ├── habits/              ← HabitList, HabitHeatmap
-    │   ├── finance/             ← QuickAddTransaction, TransactionList, BudgetBars, PrivacyAmount
-    │   ├── dashboard/           ← IncomeExpenseBar, CategoryDonut, SavingsTrend, TaskCompletionRing
-    │   └── rewards/             ← StreakModal, SkinStore, LabelShop, ShareProgressCard
+    │   ├── common/
+    │   │   └── ErrorBoundary.tsx
+    │   ├── layout/
+    │   │   ├── AppShell.tsx
+    │   │   └── FeatureLabDrawer.tsx
+    │   └── finance/
+    │       └── PrivacyAmount.tsx
     ├── pages/
     │   ├── TasksPage.tsx        ← Always `/`
     │   ├── PlannerPage.tsx
@@ -143,7 +144,7 @@ codebase/planape.web.app/
     │   ├── DashboardPage.tsx
     │   ├── RewardsPage.tsx
     │   ├── LoginPage.tsx
-    │   ├── SettingsPage.tsx     ← Feature Lab, Export/Delete, Install PWA
+    │   ├── SettingsPage.tsx     ← Feature Lab, Export, Manual Sync, Theme Skins
     │   ├── PrivacyPage.tsx      ← Public SaaS legal route
     │   └── TermsPage.tsx        ← Public SaaS legal route
     ├── hooks/
@@ -159,8 +160,9 @@ codebase/planape.web.app/
     │   ├── api.ts               ← Relative `/api/v1` (embedded) or `VITE_API_BASE_URL` (standalone)
     │   ├── firebase.ts          ← Firebase `theplanape` Auth + FCM token helper
     │   ├── appleEmail.ts        ← Strict Apple domain validator
+    │   ├── format.ts            ← INR paise formatter
     │   ├── db.ts                ← Dexie IndexedDB (client UUID schema)
-    │   └── sync.ts              ← Guest merge & background sync queue
+    │   └── sync.ts              ← Guest merge & bidirectional sync queue
     ├── styles/
     │   ├── globals.css
     │   └── themes.css           ← CSS custom properties for Light/Dark + 4 V1 skins

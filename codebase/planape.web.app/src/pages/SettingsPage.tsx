@@ -1,9 +1,10 @@
-import { Bell, Download, LogOut, Moon, Palette, Sparkles, Sun, Trash2 } from 'lucide-react';
+import { Bell, Download, LogOut, Moon, Palette, RefreshCw, Sparkles, Sun, Trash2 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { SKIN_CATALOG } from '@/constants/skins';
 import { api } from '@/lib/api';
 import { db } from '@/lib/db';
 import { requestFcmPushToken } from '@/lib/firebase';
+import { syncPendingQueue } from '@/lib/sync';
 import { useAuthStore } from '@/store/authStore';
 import { useModuleStore } from '@/store/moduleStore';
 import { useThemeStore } from '@/store/themeStore';
@@ -12,6 +13,15 @@ export function SettingsPage() {
   const { colorMode, toggleColorMode, activeSkin, setSkin } = useThemeStore();
   const { setFeatureLabOpen } = useModuleStore();
   const { isGuest, user, logout } = useAuthStore();
+
+  const handleManualSync = async () => {
+    if (isGuest) {
+      toast('Sign in to sync with cloud');
+      return;
+    }
+    const { synced } = await syncPendingQueue();
+    toast.success(`Synced cleanly (${synced} items processed)`);
+  };
 
   const handleEnablePush = async () => {
     try {
@@ -121,6 +131,20 @@ export function SettingsPage() {
             </span>
             <span className="text-xs text-text-secondary">JSON</span>
           </button>
+
+          {!isGuest && (
+            <button
+              type="button"
+              onClick={handleManualSync}
+              className="flex items-center justify-between rounded-xl border border-border bg-bg-primary p-3.5 text-sm font-semibold sm:col-span-2"
+            >
+              <span className="flex items-center gap-2">
+                <RefreshCw className="h-4 w-4 text-accent-primary" />
+                Cloud Sync Now
+              </span>
+              <span className="text-xs text-accent-primary">Sync Pending</span>
+            </button>
+          )}
         </div>
       </div>
 
