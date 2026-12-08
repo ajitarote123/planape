@@ -71,4 +71,5 @@
              Laravel build/deploy scripts (scripts/build.ps1, build.sh, composer build:api / build:embedded),
              base_path() Firebase credentials resolution, DB health check, trusted proxies, JSON API exceptions,
              401 auto-refresh interceptor, Apple-email verification check, fcm_tokens token_hash, and GDPR delete UI.
+2026-12-08 — Added root GEMINI.md project rules (token hygiene, architecture invariants, verification commands, doc/git cadence).
 ```
