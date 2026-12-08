@@ -1,0 +1,47 @@
+name: PlanApe CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  backend:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.3'
+          extensions: pdo_sqlite, sodium, pcntl, posix, mbstring, openssl
+      - name: Install Composer dependencies
+        working-directory: codebase/backend
+        run: composer install --no-interaction --prefer-dist --no-progress
+      - name: Prepare test environment
+        working-directory: codebase/backend
+        run: |
+          cp .env.example .env
+          php artisan key:generate
+      - name: Run Laravel tests
+        working-directory: codebase/backend
+        run: php artisan test
+
+  frontend:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+          cache-dependency-path: codebase/planape.web.app/package-lock.json
+      - name: Install npm dependencies
+        working-directory: codebase/planape.web.app
+        run: npm ci
+      - name: Build standalone & embedded PWAs
+        working-directory: codebase/planape.web.app
+        run: |
+          cp .env.example .env.local
+          npm run build
+          npm run build:embedded

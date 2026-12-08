@@ -1,0 +1,83 @@
+/* Classic Jungle (Default Light) */
+:root,
+:root[data-skin='classic-jungle'] {
+  --bg-primary: #f7faf8;
+  --bg-secondary: #edf4ef;
+  --bg-card: #ffffff;
+  --text-primary: #0f1f17;
+  --text-secondary: #43594d;
+  --text-muted: #6c8075;
+  --accent-primary: #10b981;
+  --accent-secondary: #1b4332;
+  --coin-color: #f59e0b;
+  --gem-color: #6366f1;
+  --streak-fire: #f43f5e;
+  --border-color: #d7e5dc;
+}
+
+:root.dark,
+:root.dark[data-skin='classic-jungle'] {
+  --bg-primary: #0a120e;
+  --bg-secondary: #111f18;
+  --bg-card: #16281f;
+  --text-primary: #ecfdf5;
+  --text-secondary: #a7c4b5;
+  --text-muted: #6e8f7e;
+  --accent-primary: #10b981;
+  --accent-secondary: #34d399;
+  --coin-color: #fbbf24;
+  --gem-color: #818cf8;
+  --streak-fire: #fb7185;
+  --border-color: #233c2f;
+}
+
+/* Skin: Midnight Hustle */
+:root[data-skin='midnight-hustle'],
+:root.dark[data-skin='midnight-hustle'] {
+  --bg-primary: #090d1f;
+  --bg-secondary: #101736;
+  --bg-card: #161f47;
+  --text-primary: #f1f5f9;
+  --text-secondary: #94a3b8;
+  --text-muted: #64748b;
+  --accent-primary: #f43f5e;
+  --accent-secondary: #8b5cf6;
+  --coin-color: #fbbf24;
+  --gem-color: #a78bfa;
+  --streak-fire: #fb7185;
+  --border-color: #243063;
+}
+
+/* Skin: Desi Gold */
+:root[data-skin='desi-gold'],
+:root.dark[data-skin='desi-gold'] {
+  --bg-primary: #12100b;
+  --bg-secondary: #1c1810;
+  --bg-card: #241f14;
+  --text-primary: #fef9c3;
+  --text-secondary: #d6c99a;
+  --text-muted: #9a8d63;
+  --accent-primary: #f59e0b;
+  --accent-secondary: #22c55e;
+  --coin-color: #fde047;
+  --gem-color: #38bdf8;
+  --streak-fire: #f97316;
+  --border-color: #3a311e;
+}
+
+/* Skin: Matrix Terminal */
+:root[data-skin='matrix-terminal'],
+:root.dark[data-skin='matrix-terminal'] {
+  --bg-primary: #030804;
+  --bg-secondary: #071209;
+  --bg-card: #0b1b0e;
+  --text-primary: #dcfce7;
+  --text-secondary: #86efac;
+  --text-muted: #4ade80;
+  --accent-primary: #22c55e;
+  --accent-secondary: #16a34a;
+  --coin-color: #facc15;
+  --gem-color: #2dd4bf;
+  --streak-fire: #ef4444;
+  --border-color: #14532d;
+}

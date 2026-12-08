@@ -1,0 +1,14 @@
+{
+  "projects": {
+    "default": "theplanape"
+  },
+  "targets": {
+    "theplanape": {
+      "hosting": {
+        "planape": [
+          "planape"
+        ]
+      }
+    }
+  }
+}

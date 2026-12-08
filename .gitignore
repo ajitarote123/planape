@@ -1,0 +1,48 @@
+# OS & IDE
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+*.swp
+
+# Secrets & Firebase Credentials (NEVER COMMIT)
+.env
+.env.*
+!.env.example
+assets/firebase/*adminsdk*.json
+assets/firebase/*private*
+assets/firebase/*.pem
+assets/firebase/*.key
+codebase/backend/storage/app/firebase*.json
+
+# Laravel Backend
+codebase/backend/vendor/
+codebase/backend/node_modules/
+codebase/backend/public/hot
+codebase/backend/public/storage
+codebase/backend/storage/*.key
+codebase/backend/storage/logs/*
+!codebase/backend/storage/logs/.gitkeep
+codebase/backend/bootstrap/cache/*
+!codebase/backend/bootstrap/cache/.gitkeep
+codebase/backend/database/*.sqlite
+
+# Frontend Vite PWA
+codebase/planape.web.app/node_modules/
+codebase/planape.web.app/dist/
+codebase/planape.web.app/dist-embedded/
+codebase/planape.web.app/.firebase/
+codebase/planape.web.app/dev-dist/
+codebase/planape.web.app/*.local
+
+# Embedded FE build artifacts inside backend/public (built during deploy/CI)
+codebase/backend/public/spa.html
+codebase/backend/public/index.html
+codebase/backend/public/assets/
+codebase/backend/public/icons/
+codebase/backend/public/manifest.webmanifest
+codebase/backend/public/sw.js
+codebase/backend/public/workbox-*.js
+codebase/backend/public/registerSW.js
+codebase/backend/public/firebase-messaging-sw.js
+codebase/backend/public/favicon.svg
