@@ -71,11 +71,15 @@ class ProfileController extends Controller
 
     public function export(Request $request): JsonResponse
     {
-        $user = $request->user()->load(['settings', 'streak', 'modules']);
+        $user = $request->user()->load(['settings', 'streak', 'modules', 'badges', 'purchasedItems']);
 
         return response()->json([
             'exported_at' => now()->toIso8601String(),
             'user' => $user,
+            'tasks' => $user->hasMany(\App\Models\Task::class)->with('subtasks')->get(),
+            'habits' => $user->habits()->with('logs')->get(),
+            'transactions' => $user->transactions()->get(),
+            'budgets' => $user->budgets()->get(),
         ]);
     }
 

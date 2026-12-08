@@ -6,11 +6,20 @@ interface ModuleState {
   unlocked: ModuleSlug[];
   featureLabOpen: boolean;
   unlockModule: (slug: ModuleSlug) => boolean;
+  mergeUnlocked: (slugs: ModuleSlug[]) => void;
   toggleModule: (slug: ModuleSlug) => void;
   setFeatureLabOpen: (open: boolean) => void;
 }
 
 const CORE_PILLARS: ModuleSlug[] = ['scheduler', 'habits', 'finance'];
+
+function withAutoDashboard(list: ModuleSlug[]): ModuleSlug[] {
+  const next = new Set<ModuleSlug>(['checklist', ...list]);
+  if (next.size >= 2 && CORE_PILLARS.some((pillar) => next.has(pillar))) {
+    next.add('dashboard');
+  }
+  return Array.from(next);
+}
 
 export const useModuleStore = create<ModuleState>()(
   persist(
@@ -21,15 +30,12 @@ export const useModuleStore = create<ModuleState>()(
       unlockModule: (slug) => {
         const current = get().unlocked;
         if (current.includes(slug)) return false;
-        const next = new Set<ModuleSlug>([...current, slug]);
-
-        // Auto-unlock Dashboard once checklist + at least 1 other core pillar are active
-        if (next.size >= 2 && CORE_PILLARS.some((pillar) => next.has(pillar))) {
-          next.add('dashboard');
-        }
-
-        set({ unlocked: Array.from(next) });
+        set({ unlocked: withAutoDashboard([...current, slug]) });
         return true;
+      },
+
+      mergeUnlocked: (slugs) => {
+        set({ unlocked: withAutoDashboard([...get().unlocked, ...slugs]) });
       },
 
       toggleModule: (slug) => {

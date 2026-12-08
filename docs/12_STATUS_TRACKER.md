@@ -18,11 +18,11 @@
 | Phase | Name | Status | % Done | Notes |
 |-------|------|--------|--------|-------|
 | 0 | Project Setup & Auth Scaffold | ✅ Done | 100% | Scaffolded, tested, dual-built, and pushed cleanly |
-| 1 | Tasks & UUID Offline Sync | ⬜ Not Started | 0% | Next up |
-| 2 | Planner & FCM Web Push | ⬜ Not Started | 0% | |
-| 3 | Habit Tracker | ⬜ Not Started | 0% | |
-| 4 | Finance Cashbook & Reports | ⬜ Not Started | 0% | |
-| 5 | Gamification & Skin Store | ⬜ Not Started | 0% | |
+| 1 | Tasks & UUID Offline Sync | ✅ Done | 100% | Backend + Frontend subtasks, drag-reorder, MIT & UUID `/sync/batch` |
+| 2 | Planner & FCM Web Push | 🟡 In Progress | 50% | Backend commands, FCM jobs & tests done; FE PlannerPage next |
+| 3 | Habit Tracker | 🟡 In Progress | 50% | Backend habits, streaks, logs & sync done; FE HabitsPage next |
+| 4 | Finance Cashbook & Reports | 🟡 In Progress | 50% | Backend paise cashbook, budgets, 80% alerts & CSV done; FE next |
+| 5 | Gamification & Skin Store | 🟡 In Progress | 50% | Backend store, badges & freeze purchases done; FE RewardsPage next |
 | 6 | Launch Hardening & Deploy | ⬜ Not Started | 0% | |
 | 7+ | V2 Expansion Backlog | ⬜ Backlog | 0% | Deferred until post-launch traction |
 

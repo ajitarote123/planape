@@ -69,6 +69,33 @@ class User extends Authenticatable
         return $this->hasMany(FcmToken::class);
     }
 
+    public function habits(): HasMany
+    {
+        return $this->hasMany(Habit::class);
+    }
+
+    public function transactions(): HasMany
+    {
+        return $this->hasMany(Transaction::class);
+    }
+
+    public function budgets(): HasMany
+    {
+        return $this->hasMany(Budget::class);
+    }
+
+    public function badges(): BelongsToMany
+    {
+        return $this->belongsToMany(Badge::class, 'user_badges')
+            ->withPivot('earned_at')
+            ->withTimestamps();
+    }
+
+    public function purchasedItems(): HasMany
+    {
+        return $this->hasMany(PurchasedItem::class);
+    }
+
     public function hasUnlockedModule(string $slug): bool
     {
         if ($slug === 'checklist') {

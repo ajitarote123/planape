@@ -26,11 +26,24 @@ return [
         'daily_coin_cap' => 250,
         'max_freezes' => 3,
         'default_freezes' => 1,
+        'freeze_gem_cost' => 5,
         'skins' => [
             'classic-jungle',
             'midnight-hustle',
             'desi-gold',
             'matrix-terminal',
+        ],
+        'skin_catalog' => [
+            'classic-jungle' => ['coin_cost' => 0, 'gem_cost' => 0],
+            'midnight-hustle' => ['coin_cost' => 250, 'gem_cost' => 10],
+            'desi-gold' => ['coin_cost' => 200, 'gem_cost' => 8],
+            'matrix-terminal' => ['coin_cost' => 300, 'gem_cost' => 12],
+        ],
+        'label_catalog' => [
+            'ship-it' => ['coin_cost' => 40],
+            'billable' => ['coin_cost' => 50],
+            'urgent' => ['coin_cost' => 40],
+            'deep-work' => ['coin_cost' => 60],
         ],
     ],
 ];

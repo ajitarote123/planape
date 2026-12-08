@@ -56,8 +56,11 @@ export function SettingsPage() {
       db.tasks.clear(),
       db.subtasks.clear(),
       db.habits.clear(),
+      db.habitLogs.clear(),
       db.transactions.clear(),
-      db.syncQueue.clear(),
+      db.budgets.clear(),
+      db.gamificationEvents.clear(),
+      db.meta.clear(),
     ]);
     toast.success('Cleared local IndexedDB records');
   };

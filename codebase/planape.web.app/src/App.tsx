@@ -3,7 +3,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { Toaster } from 'react-hot-toast';
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { AppShell } from '@/components/layout/AppShell';
-import { syncPendingQueue } from '@/lib/sync';
+import { useAutoSync } from '@/hooks/useSync';
 import { LoginPage } from '@/pages/LoginPage';
 import { ModulePlaceholderPage } from '@/pages/ModulePlaceholderPage';
 import { PrivacyPage } from '@/pages/PrivacyPage';
@@ -16,12 +16,10 @@ const queryClient = new QueryClient();
 
 export function App() {
   const applyThemeToDom = useThemeStore((s) => s.applyThemeToDom);
+  useAutoSync();
 
   useEffect(() => {
     applyThemeToDom();
-    const onOnline = () => void syncPendingQueue();
-    window.addEventListener('online', onOnline);
-    return () => window.removeEventListener('online', onOnline);
   }, [applyThemeToDom]);
 
   return (

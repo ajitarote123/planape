@@ -1,8 +1,7 @@
 <?php
 
-use Illuminate\Foundation\Inspiring;
-use Illuminate\Support\Facades\Artisan;
+use Illuminate\Support\Facades\Schedule;
 
-Artisan::command('inspire', function () {
-    $this->comment(Inspiring::quote());
-})->purpose('Display an inspiring quote');
+Schedule::command('planape:dispatch-reminders')->everyMinute();
+Schedule::command('planape:streak-risk-alerts')->hourly();
+Schedule::command('planape:process-recurring')->dailyAt('02:05');
