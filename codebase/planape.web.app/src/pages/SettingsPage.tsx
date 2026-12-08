@@ -1,9 +1,9 @@
-import { Bell, Download, LogOut, Moon, Palette, RefreshCw, Sparkles, Sun, Trash2 } from 'lucide-react';
+import { Bell, Download, LogOut, Moon, Palette, RefreshCw, Sparkles, Sun, Trash2, UserX } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { SKIN_CATALOG } from '@/constants/skins';
 import { api } from '@/lib/api';
 import { db } from '@/lib/db';
-import { requestFcmPushToken } from '@/lib/firebase';
+import { firebaseAuth, requestFcmPushToken } from '@/lib/firebase';
 import { syncPendingQueue } from '@/lib/sync';
 import { useAuthStore } from '@/store/authStore';
 import { useModuleStore } from '@/store/moduleStore';
@@ -21,6 +21,36 @@ export function SettingsPage() {
     }
     const { synced } = await syncPendingQueue();
     toast.success(`Synced cleanly (${synced} items processed)`);
+  };
+
+  const handleCloudExport = async () => {
+    try {
+      const res = await api.get('/user/export');
+      const blob = new Blob([JSON.stringify(res.data, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `planape-cloud-export-${new Date().toISOString().slice(0, 10)}.json`;
+      a.click();
+      URL.revokeObjectURL(url);
+      toast.success('Downloaded cloud account export');
+    } catch {
+      toast.error('Cloud export failed');
+    }
+  };
+
+  const handleDeleteAccount = async () => {
+    if (!window.confirm('Permanently delete your PlanApe cloud account and all synced data?')) {
+      return;
+    }
+    try {
+      await api.delete('/user');
+      await firebaseAuth.currentUser?.delete().catch(() => undefined);
+      await logout();
+      toast.success('Account deleted permanently');
+    } catch {
+      toast.error('Please re-login recently and try again to delete your account.');
+    }
   };
 
   const handleEnablePush = async () => {
@@ -133,17 +163,31 @@ export function SettingsPage() {
           </button>
 
           {!isGuest && (
-            <button
-              type="button"
-              onClick={handleManualSync}
-              className="flex items-center justify-between rounded-xl border border-border bg-bg-primary p-3.5 text-sm font-semibold sm:col-span-2"
-            >
-              <span className="flex items-center gap-2">
-                <RefreshCw className="h-4 w-4 text-accent-primary" />
-                Cloud Sync Now
-              </span>
-              <span className="text-xs text-accent-primary">Sync Pending</span>
-            </button>
+            <>
+              <button
+                type="button"
+                onClick={handleManualSync}
+                className="flex items-center justify-between rounded-xl border border-border bg-bg-primary p-3.5 text-sm font-semibold"
+              >
+                <span className="flex items-center gap-2">
+                  <RefreshCw className="h-4 w-4 text-accent-primary" />
+                  Cloud Sync Now
+                </span>
+                <span className="text-xs text-accent-primary">Sync Pending</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={handleCloudExport}
+                className="flex items-center justify-between rounded-xl border border-border bg-bg-primary p-3.5 text-sm font-semibold"
+              >
+                <span className="flex items-center gap-2">
+                  <Download className="h-4 w-4 text-accent-gold" />
+                  Cloud Account Export
+                </span>
+                <span className="text-xs text-text-secondary">GDPR JSON</span>
+              </button>
+            </>
           )}
         </div>
       </div>
@@ -191,14 +235,24 @@ export function SettingsPage() {
         </button>
 
         {!isGuest && (
-          <button
-            type="button"
-            onClick={logout}
-            className="flex items-center gap-1.5 rounded-xl bg-bg-secondary px-4 py-2 text-xs font-bold hover:opacity-90"
-          >
-            <LogOut className="h-3.5 w-3.5" />
-            <span>Sign Out</span>
-          </button>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={handleDeleteAccount}
+              className="flex items-center gap-1.5 rounded-xl border border-rose-500/40 px-3.5 py-2 text-xs font-bold text-rose-500 hover:bg-rose-500/10"
+            >
+              <UserX className="h-3.5 w-3.5" />
+              <span>Delete Account</span>
+            </button>
+            <button
+              type="button"
+              onClick={logout}
+              className="flex items-center gap-1.5 rounded-xl bg-bg-secondary px-4 py-2 text-xs font-bold hover:opacity-90"
+            >
+              <LogOut className="h-3.5 w-3.5" />
+              <span>Sign Out</span>
+            </button>
+          </div>
         )}
       </div>
     </div>

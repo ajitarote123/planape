@@ -16,6 +16,8 @@ class ProfileController extends Controller
         return response()->json([
             'user' => $user,
             'unlocked_modules' => $user->modules()->pluck('slug')->values(),
+            'owned_skins' => $user->ownedSkinSlugs(),
+            'owned_labels' => $user->ownedLabelSlugs(),
         ]);
     }
 
@@ -58,9 +60,10 @@ class ProfileController extends Controller
         ]);
 
         FcmToken::updateOrCreate(
-            ['token' => $validated['token']],
+            ['token_hash' => hash('sha256', $validated['token'])],
             [
                 'user_id' => $request->user()->id,
+                'token' => $validated['token'],
                 'device_label' => $validated['device_label'] ?? null,
                 'last_seen_at' => now(),
             ]

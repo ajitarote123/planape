@@ -9,6 +9,7 @@ Thumbs.db
 .env
 .env.*
 !.env.example
+!codebase/planape.web.app/.env.embedded
 assets/firebase/*adminsdk*.json
 assets/firebase/*private*
 assets/firebase/*.pem

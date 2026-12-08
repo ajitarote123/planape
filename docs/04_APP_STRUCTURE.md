@@ -93,6 +93,10 @@ codebase/backend/
 │   ├── api.php                  ← /api/v1/*
 │   ├── web.php                  ← Serves public/spa.html fallback when embedded FE is present
 │   └── console.php              ← Scheduler hooks
+├── scripts/
+│   ├── build.ps1                ← Windows Laravel build/deploy script (-Mode api|embedded)
+│   ├── build.sh                 ← Linux Laravel build/deploy script (--mode=api|embedded)
+│   └── clean-embedded.mjs       ← Cleans embedded FE artifacts for API-only builds
 └── tests/
     └── Feature/
 ```

@@ -9,6 +9,7 @@ class FcmToken extends Model
 {
     protected $fillable = [
         'user_id',
+        'token_hash',
         'token',
         'device_label',
         'last_seen_at',

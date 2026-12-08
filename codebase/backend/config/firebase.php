@@ -50,7 +50,17 @@ return [
              *
              */
 
-            'credentials' => env('FIREBASE_CREDENTIALS', env('GOOGLE_APPLICATION_CREDENTIALS')),
+            'credentials' => (static function () {
+                $cred = env('FIREBASE_CREDENTIALS', env('GOOGLE_APPLICATION_CREDENTIALS'));
+                if (!is_string($cred) || $cred === '') {
+                    return null;
+                }
+                $isAbsolute = str_starts_with($cred, '/')
+                    || str_starts_with($cred, '\\')
+                    || (strlen($cred) > 2 && ctype_alpha($cred[0]) && $cred[1] === ':');
+
+                return $isAbsolute ? $cred : base_path($cred);
+            })(),
 
             /*
              * ------------------------------------------------------------------------

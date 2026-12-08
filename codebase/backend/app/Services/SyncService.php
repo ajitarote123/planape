@@ -130,6 +130,8 @@ class SyncService
             'processed_count' => $processed,
             'user' => $user->fresh(['settings', 'streak']),
             'unlocked_modules' => $user->modules()->pluck('slug')->values(),
+            'owned_skins' => $user->ownedSkinSlugs(),
+            'owned_labels' => $user->ownedLabelSlugs(),
             'tasks' => $tasksQuery->orderBy('sort_order')->get(),
             'subtasks' => $subtasksQuery->orderBy('sort_order')->get(),
             'habits' => $habitsQuery->orderBy('created_at')->get(),

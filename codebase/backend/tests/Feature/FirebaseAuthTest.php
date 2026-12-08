@@ -94,6 +94,27 @@ class FirebaseAuthTest extends TestCase
             ->assertJsonPath('code', 'APPLE_EMAIL_ONLY');
     }
 
+    public function test_unverified_apple_email_password_login_is_rejected(): void
+    {
+        $this->mock(FirebaseTokenService::class, function (MockInterface $mock) {
+            $mock->shouldReceive('verifyIdToken')
+                ->once()
+                ->with('unverified-apple-token')
+                ->andReturn([
+                    'uid' => 'fb_unverified_123',
+                    'email' => 'new@icloud.com',
+                    'name' => 'Unverified',
+                    'avatar' => null,
+                    'provider' => 'password',
+                    'email_verified' => false,
+                ]);
+        });
+
+        $this->postJson('/api/v1/auth/firebase', ['id_token' => 'unverified-apple-token'])
+            ->assertStatus(403)
+            ->assertJsonPath('code', 'EMAIL_VERIFICATION_REQUIRED');
+    }
+
     public function test_authenticated_user_can_export_and_delete_account(): void
     {
         $this->mock(FirebaseTokenService::class, function (MockInterface $mock) {

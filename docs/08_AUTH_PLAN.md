@@ -67,7 +67,8 @@ Using credentials from `assets/firebase/`:
    - If user enters `@gmail.com` or other non-Apple domain, displays friendly guidance: *"Email & Password sign-in is reserved for Apple/iCloud emails (`@icloud.com`, `@me.com`, `@mac.com`). Please use Continue with Google above."*
 2. **Backend (`AppleEmailGuardService` inside `FirebaseAuthController`):**
    - Inspects `firebase.sign_in_provider` claim inside the verified Firebase ID token.
-   - If `sign_in_provider === 'password'` and domain is NOT in `config('planape.apple_email_domains')`, Laravel **rejects login with `422 Unprocessable Entity`** (`auth_source = disallowed_email_domain`), preventing bypass via raw Firebase SDK calls!
+   - If `sign_in_provider === 'password'` and domain is NOT in `config('planape.apple_email_domains')`, Laravel **rejects login with `422 Unprocessable Entity`** (`APPLE_EMAIL_ONLY`).
+   - Also requires `email_verified === true` on `password` provider logins (`403 EMAIL_VERIFICATION_REQUIRED`), preventing unverified email squatting; client sends verification email on Apple signup.
    - *(Note: Google Sign-In works for any email via OAuth, and Phase 2 can add native Sign in with Apple when an Apple Developer account is added.)*
 
 ---

@@ -19,7 +19,7 @@ interface GamificationState {
   purchaseSkinLocal: (skin: SkinSlug, coinCost: number, gemCost: number, useGems: boolean) => boolean;
   purchaseLabelLocal: (labelSlug: string, coinCost: number) => boolean;
   purchaseFreezeLocal: (gemCost: number) => boolean;
-  syncFromServer: (user: UserProfile) => void;
+  syncFromServer: (user: UserProfile, ownedSkins?: SkinSlug[], ownedLabels?: string[]) => void;
 }
 
 function getEffectiveLocalDate(): string {
@@ -127,17 +127,19 @@ export const useGamificationStore = create<GamificationState>()(
         return true;
       },
 
-      syncFromServer: (user) => {
-        set({
+      syncFromServer: (user, ownedSkins, ownedLabels) => {
+        set((state) => ({
           coins: user.coins,
           gems: user.gems,
           xp: user.xp,
           level: user.level,
-          streakDays: user.streak?.current_streak ?? get().streakDays,
-          longestStreak: user.streak?.longest_streak ?? get().longestStreak,
-          freezesAvailable: user.streak?.freezes_available ?? get().freezesAvailable,
-          lastActiveDate: user.streak?.last_active_date ?? get().lastActiveDate,
-        });
+          streakDays: user.streak?.current_streak ?? state.streakDays,
+          longestStreak: user.streak?.longest_streak ?? state.longestStreak,
+          freezesAvailable: user.streak?.freezes_available ?? state.freezesAvailable,
+          lastActiveDate: user.streak?.last_active_date ?? state.lastActiveDate,
+          ownedSkins: ownedSkins?.length ? ownedSkins : state.ownedSkins,
+          ownedLabels: ownedLabels ?? state.ownedLabels,
+        }));
       },
     }),
     { name: 'planape-gamification' },

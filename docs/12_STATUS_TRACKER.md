@@ -67,4 +67,8 @@
              Tasks/Subtasks/MIT/Drag-reorder, Planner/FCM Push/Recurring rollover,
              Habits/84-day Heatmap, Unified INR Cashbook/Budgets/CSV/Recharts Dashboard,
              Rewards/Skins/Labels/Freezes/Badges/Share Card, and PWA install prompt + CI.
+2026-12-08 — Hardened bootstrap & pre-prod readiness: dynamic local CORS patterns (:5173/:5174+),
+             Laravel build/deploy scripts (scripts/build.ps1, build.sh, composer build:api / build:embedded),
+             base_path() Firebase credentials resolution, DB health check, trusted proxies, JSON API exceptions,
+             401 auto-refresh interceptor, Apple-email verification check, fcm_tokens token_hash, and GDPR delete UI.
 ```

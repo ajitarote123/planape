@@ -5,6 +5,7 @@ import {
   signInWithPopup,
   signInWithEmailAndPassword,
   createUserWithEmailAndPassword,
+  sendEmailVerification,
   signOut as firebaseSignOut,
 } from 'firebase/auth';
 import { getMessaging, getToken, isSupported } from 'firebase/messaging';
@@ -35,18 +36,28 @@ export async function signInWithAppleEmail(
   email: string,
   password: string,
   isRegister: boolean,
-): Promise<string> {
+): Promise<{ idToken: string | null; verificationSent: boolean }> {
   if (!isAppleEmail(email)) {
     throw new Error(
       'Email & Password sign-in is strictly for Apple/iPhone emails (@icloud.com, @me.com, @mac.com). Please use Google Sign-In instead.',
     );
   }
 
-  const credential = isRegister
-    ? await createUserWithEmailAndPassword(firebaseAuth, email.trim(), password)
-    : await signInWithEmailAndPassword(firebaseAuth, email.trim(), password);
+  if (isRegister) {
+    const credential = await createUserWithEmailAndPassword(firebaseAuth, email.trim(), password);
+    await sendEmailVerification(credential.user);
+    return { idToken: null, verificationSent: true };
+  }
 
-  return credential.user.getIdToken();
+  const credential = await signInWithEmailAndPassword(firebaseAuth, email.trim(), password);
+  if (!credential.user.emailVerified) {
+    await sendEmailVerification(credential.user);
+    throw new Error(
+      'Please verify your Apple email via the inbox link we just sent before syncing.',
+    );
+  }
+
+  return { idToken: await credential.user.getIdToken(), verificationSent: false };
 }
 
 export async function signOutFirebase(): Promise<void> {

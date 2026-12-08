@@ -35,7 +35,12 @@ export function LoginPage() {
     }
 
     try {
-      await loginWithAppleEmail(email, password, isRegister);
+      const { verificationSent } = await loginWithAppleEmail(email, password, isRegister);
+      if (verificationSent) {
+        toast.success('Verification email sent! Verify your Apple inbox, then sign in.');
+        setIsRegister(false);
+        return;
+      }
       toast.success('Signed in with Apple email!');
       navigate('/');
     } catch (error) {

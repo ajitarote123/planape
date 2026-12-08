@@ -3,6 +3,7 @@
 return [
     'firebase_project_id' => env('FIREBASE_PROJECT_ID', 'theplanape'),
     'hosting_url' => env('FRONTEND_APP_URL', 'https://planape.web.app'),
+    'admin_emails' => array_values(array_filter(array_map('trim', explode(',', (string) env('ADMIN_EMAILS', ''))))),
 
     // Email/Password registration & login are strictly reserved for Apple/iPhone domains.
     // All other users sign in via 1-tap Google Sign-In.

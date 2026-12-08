@@ -216,6 +216,8 @@ export async function syncPendingQueue(): Promise<{ synced: number }> {
         processed_count: number;
         user: UserProfile;
         unlocked_modules: ModuleSlug[];
+        owned_skins?: Array<'classic-jungle' | 'midnight-hustle' | 'desi-gold' | 'matrix-terminal'>;
+        owned_labels?: string[];
         tasks?: ServerTaskPayload[];
         subtasks?: ServerSubtaskPayload[];
         habits?: ServerHabitPayload[];
@@ -339,7 +341,9 @@ export async function syncPendingQueue(): Promise<{ synced: number }> {
 
       if (data.user) {
         useAuthStore.setState({ user: data.user, isGuest: false });
-        useGamificationStore.getState().syncFromServer(data.user);
+        useGamificationStore
+          .getState()
+          .syncFromServer(data.user, data.owned_skins, data.owned_labels);
       }
       if (data.unlocked_modules?.length) {
         useModuleStore.getState().mergeUnlocked(data.unlocked_modules);

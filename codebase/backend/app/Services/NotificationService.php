@@ -39,7 +39,7 @@ class NotificationService
                 $sent++;
             } catch (Throwable) {
                 // Remove stale/unregistered tokens cleanly
-                FcmToken::where('token', $token)->delete();
+                FcmToken::where('token_hash', hash('sha256', $token))->delete();
             }
         }
 

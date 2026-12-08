@@ -49,6 +49,13 @@ class FirebaseAuthController extends Controller
             ], 422);
         }
 
+        if ($provider === 'password' && !$claims['email_verified']) {
+            return response()->json([
+                'message' => 'Please verify your Apple email address from the inbox link before syncing.',
+                'code' => 'EMAIL_VERIFICATION_REQUIRED',
+            ], 403);
+        }
+
         $authSource = $appleGuard->resolveAuthSource($email, $provider);
         $fallbackName = Str::before($email, '@');
 
@@ -100,6 +107,8 @@ class FirebaseAuthController extends Controller
             'is_new' => $isNew,
             'user' => $user->fresh(['settings', 'streak']),
             'unlocked_modules' => $user->modules()->pluck('slug')->values(),
+            'owned_skins' => $user->ownedSkinSlugs(),
+            'owned_labels' => $user->ownedLabelSlugs(),
         ]);
     }
 

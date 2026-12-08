@@ -96,6 +96,25 @@ class User extends Authenticatable
         return $this->hasMany(PurchasedItem::class);
     }
 
+    /**
+     * @return array<int, string>
+     */
+    public function ownedSkinSlugs(): array
+    {
+        return array_values(array_unique(array_merge(
+            ['classic-jungle'],
+            $this->purchasedItems()->where('item_type', 'skin')->pluck('item_slug')->all()
+        )));
+    }
+
+    /**
+     * @return array<int, string>
+     */
+    public function ownedLabelSlugs(): array
+    {
+        return $this->purchasedItems()->where('item_type', 'label')->pluck('item_slug')->values()->all();
+    }
+
     public function hasUnlockedModule(string $slug): bool
     {
         if ($slug === 'checklist') {
