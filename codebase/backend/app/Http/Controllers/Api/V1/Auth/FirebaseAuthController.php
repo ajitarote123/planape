@@ -3,119 +3,161 @@
 namespace App\Http\Controllers\Api\V1\Auth;
 
 use App\Http\Controllers\Controller;
-use App\Models\Module;
-use App\Models\Streak;
 use App\Models\User;
-use App\Models\UserSetting;
 use App\Services\AppleEmailGuardService;
 use App\Services\FirebaseTokenService;
+use App\Services\ModuleService;
+use App\Services\RpgService;
+use App\Services\UserBootstrapService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Str;
+use Laravel\Sanctum\PersonalAccessToken;
 use Throwable;
 
 class FirebaseAuthController extends Controller
 {
-    public function login(
-        Request $request,
-        FirebaseTokenService $firebaseTokens,
-        AppleEmailGuardService $appleGuard
-    ): JsonResponse {
+    public function __construct(
+        private readonly FirebaseTokenService $firebaseTokens,
+        private readonly AppleEmailGuardService $appleGuard,
+        private readonly UserBootstrapService $bootstrap,
+        private readonly ModuleService $modules,
+        private readonly RpgService $rpg,
+    ) {}
+
+    public function login(Request $request): JsonResponse
+    {
         $validated = $request->validate([
             'id_token' => ['required', 'string'],
+            'timezone' => ['nullable', 'string', 'max:64'],
         ]);
 
         try {
-            $claims = $firebaseTokens->verifyIdToken($validated['id_token']);
+            $claims = $this->firebaseTokens->verifyIdToken($validated['id_token']);
         } catch (Throwable) {
             return response()->json([
                 'message' => 'Invalid or expired Firebase ID token.',
             ], 401);
         }
 
-        $email = Str::lower(trim($claims['email']));
-        $provider = $claims['provider'];
+        $firebaseUid = (string) ($claims['uid'] ?? '');
+        $email = trim((string) ($claims['email'] ?? ''));
+        $provider = (string) ($claims['provider'] ?? 'unknown');
 
-        if ($claims['uid'] === '' || $email === '') {
+        if ($firebaseUid === '' || $email === '') {
             return response()->json([
-                'message' => 'Firebase token is missing required uid or email claims.',
+                'message' => 'Firebase token is missing required identity claims.',
             ], 422);
         }
 
-        if ($provider === 'password' && !$appleGuard->isAllowedPasswordEmail($email)) {
+        $authSource = $this->appleGuard->resolveAuthSource($email, $provider);
+        if ($authSource === 'unknown') {
             return response()->json([
-                'message' => 'Email & Password sign-in is strictly reserved for Apple/iPhone emails (@icloud.com, @me.com, @mac.com, @privaterelay.appleid.com). Please use Google Sign-In.',
-                'code' => 'APPLE_EMAIL_ONLY',
+                'message' => 'Email/password sign-in is strictly restricted to Apple email domains (@icloud.com, @me.com, @mac.com, @privaterelay.appleid.com). Please continue with Google Sign-In.',
             ], 422);
         }
 
-        if ($provider === 'password' && !$claims['email_verified']) {
-            return response()->json([
-                'message' => 'Please verify your Apple email address from the inbox link before syncing.',
-                'code' => 'EMAIL_VERIFICATION_REQUIRED',
-            ], 403);
+        // Optional Bearer linking to upgrade an existing anonymous .planape user
+        $bearerUser = null;
+        $bearer = $request->bearerToken();
+        if ($bearer) {
+            $pat = PersonalAccessToken::findToken($bearer);
+            if ($pat && $pat->tokenable instanceof User) {
+                $bearerUser = $pat->tokenable;
+            }
         }
 
-        $authSource = $appleGuard->resolveAuthSource($email, $provider);
-        $fallbackName = Str::before($email, '@');
+        $existingByUid = User::where('firebase_uid', $firebaseUid)->first();
+        $existingByEmail = User::where('email', $email)->first();
+        $linkedAnonymous = false;
 
-        $user = User::where('firebase_uid', $claims['uid'])
-            ->orWhere('email', $email)
-            ->first();
+        if ($bearerUser && $bearerUser->firebase_uid === null) {
+            if ($existingByUid && $existingByUid->id !== $bearerUser->id) {
+                return response()->json([
+                    'message' => 'This Google/Apple account is already linked to another PlanApe profile.',
+                ], 409);
+            }
+            if ($existingByEmail && $existingByEmail->id !== $bearerUser->id) {
+                return response()->json([
+                    'message' => 'This email address is already linked to another PlanApe profile.',
+                ], 409);
+            }
 
-        $isNew = false;
+            $bearerUser->firebase_uid = $firebaseUid;
+            $bearerUser->auth_source = $authSource;
+            $bearerUser->email = $email;
+            if (! empty($claims['name']) && ($bearerUser->name === 'PlanApe Explorer' || $bearerUser->name === '')) {
+                $bearerUser->name = $claims['name'];
+            }
+            if (! empty($claims['avatar']) && ! $bearerUser->avatar) {
+                $bearerUser->avatar = $claims['avatar'];
+            }
+            if (! empty($claims['email_verified']) && ! $bearerUser->email_verified_at) {
+                $bearerUser->email_verified_at = now();
+            }
+            $bearerUser->save();
 
-        if (!$user) {
-            $isNew = true;
+            $user = $bearerUser;
+            $linkedAnonymous = true;
+        } elseif ($existingByUid) {
+            $user = $existingByUid;
+            $user->auth_source = $authSource;
+            if ($user->email !== $email && ! User::where('email', $email)->where('id', '!=', $user->id)->exists()) {
+                $user->email = $email;
+            }
+            if (! empty($claims['avatar']) && ! $user->avatar) {
+                $user->avatar = $claims['avatar'];
+            }
+            $user->save();
+        } elseif ($existingByEmail) {
+            $user = $existingByEmail;
+            $user->firebase_uid = $firebaseUid;
+            $user->auth_source = $authSource;
+            if (! empty($claims['avatar']) && ! $user->avatar) {
+                $user->avatar = $claims['avatar'];
+            }
+            $user->save();
+        } else {
             $user = User::create([
                 'uuid' => (string) Str::uuid(),
-                'firebase_uid' => $claims['uid'],
-                'auth_source' => $authSource === 'unknown' ? 'google' : $authSource,
-                'name' => $claims['name'] ?: $fallbackName,
+                'firebase_uid' => $firebaseUid,
+                'auth_source' => $authSource,
+                'handle' => $this->bootstrap->generateUniqueHandle($claims['name'] ?? null),
+                'name' => trim((string) ($claims['name'] ?? '')) ?: Str::before($email, '@'),
                 'email' => $email,
-                'avatar' => $claims['avatar'],
-                'email_verified_at' => $claims['email_verified'] ? now() : null,
-            ]);
-        } else {
-            $user->update([
-                'firebase_uid' => $user->firebase_uid ?: $claims['uid'],
-                'name' => $claims['name'] ?: $user->name,
-                'avatar' => $claims['avatar'] ?: $user->avatar,
+                'avatar' => $claims['avatar'] ?? null,
+                'email_verified_at' => ! empty($claims['email_verified']) ? now() : null,
+                'timezone' => $validated['timezone'] ?? 'Asia/Kolkata',
+                'power_mode' => 'normal',
+                'freezes_available' => (int) config('planape.rpg.default_freezes', 1),
             ]);
         }
 
-        UserSetting::firstOrCreate(['user_id' => $user->id]);
-        Streak::firstOrCreate(
-            ['user_id' => $user->id],
-            ['freezes_available' => config('planape.gamification.default_freezes', 1)]
-        );
+        $this->bootstrap->ensureDefaults($user);
+        $this->rpg->ensureDailyQuests($user);
+        $this->rpg->ensureActiveWeeklyBoss($user);
 
-        $checklistModule = Module::where('slug', 'checklist')->first();
-        if ($checklistModule) {
-            $user->modules()->syncWithoutDetaching([
-                $checklistModule->id => [
-                    'unlocked_via' => 'default',
-                    'unlocked_at' => now(),
-                ],
-            ]);
-        }
-
-        $token = $user->createToken('planape-pwa')->plainTextToken;
+        $user->load('settings');
+        $token = $user->createToken('planape-firebase')->plainTextToken;
 
         return response()->json([
             'token' => $token,
-            'is_new' => $isNew,
-            'user' => $user->fresh(['settings', 'streak']),
-            'unlocked_modules' => $user->modules()->pluck('slug')->values(),
-            'owned_skins' => $user->ownedSkinSlugs(),
-            'owned_labels' => $user->ownedLabelSlugs(),
+            'user' => $user->toApiArray(),
+            'settings' => $user->settings->toApiArray(),
+            'modules' => $this->modules->listForUser($user),
+            'linked_anonymous' => $linkedAnonymous,
         ]);
     }
 
     public function logout(Request $request): JsonResponse
     {
-        $request->user()?->currentAccessToken()?->delete();
+        $token = $request->user()?->currentAccessToken();
+        if ($token) {
+            $token->delete();
+        }
 
-        return response()->json(['message' => 'Logged out']);
+        return response()->json([
+            'message' => 'Signed out successfully.',
+        ]);
     }
 }

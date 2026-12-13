@@ -1,240 +1,366 @@
-import { useEffect, useState } from 'react';
-import { Link, NavLink, Outlet } from 'react-router-dom';
+import { useState } from 'react';
 import {
-  BarChart3,
-  Bell,
-  CheckSquare,
-  Coins,
-  Download,
-  Eye,
-  EyeOff,
+  CheckCircle2,
   Flame,
-  Gem,
-  Palette,
+  IndianRupee,
+  Lock,
   Settings,
   Sparkles,
-  UserCheck,
-  Wallet,
+  Trophy,
+  Volume2,
+  VolumeX,
   WifiOff,
   X,
 } from 'lucide-react';
-import planapeLogo from '@/assets/images/planape-logo.svg';
-import { MODULE_CATALOG } from '@/constants/modules';
-import { usePwaInstall } from '@/hooks/usePwaInstall';
+import { Link, NavLink, Outlet, useLocation } from 'react-router-dom';
+import { MODULE_STAGES } from '@/constants/modules';
+import { cn } from '@/lib/cn';
+import { getTimeGreeting } from '@/lib/format';
 import { useAuthStore } from '@/store/authStore';
-import { useGamificationStore } from '@/store/gamificationStore';
-import { useModuleStore } from '@/store/moduleStore';
+import { useProgressionStore } from '@/store/progressionStore';
+import { useRpgStore } from '@/store/rpgStore';
 import { useThemeStore } from '@/store/themeStore';
-import type { ModuleSlug } from '@/types';
-import { FeatureLabDrawer } from './FeatureLabDrawer';
+import { CelebrationOverlay } from '@/components/celebrations/CelebrationOverlay';
+import { FlyingParticles } from '@/components/celebrations/FlyingParticles';
+import { PlanApeMascot } from '@/components/mascot/PlanApeMascot';
 
-const MODULE_ICONS: Record<ModuleSlug, typeof CheckSquare> = {
-  checklist: CheckSquare,
-  scheduler: Bell,
-  habits: Flame,
-  finance: Wallet,
-  dashboard: BarChart3,
-  skin_store: Palette,
-};
+interface NavPillar {
+  id: 'today' | 'habits' | 'money' | 'progress';
+  label: string;
+  to: string;
+  icon: typeof CheckCircle2;
+}
 
 export function AppShell() {
-  const { unlocked, setFeatureLabOpen } = useModuleStore();
-  const { coins, gems, streakDays, freezesAvailable } = useGamificationStore();
-  const { isGuest, user } = useAuthStore();
-  const { privacyBlur, togglePrivacyBlur } = useThemeStore();
-  const { showBanner, install, dismiss } = usePwaInstall();
-  const [isOnline, setIsOnline] = useState(() => navigator.onLine);
+  const user = useAuthStore((s) => s.user);
+  const isCloudBacked = useAuthStore((s) => s.isCloudBacked);
+  const isUnlocked = useProgressionStore((s) => s.isUnlocked);
+  const getNextUnlockProgress = useProgressionStore((s) => s.getNextUnlockProgress);
+  const coins = useRpgStore((s) => s.coins);
+  const currentStreak = useRpgStore((s) => s.currentStreak);
+  const level = useRpgStore((s) => s.level);
+  const isExhausted = useRpgStore((s) => s.isExhausted);
+  const mascotMood = useRpgStore((s) => s.mascotMood);
+  const activeOutfit = useThemeStore((s) => s.activeOutfit);
+  const soundEnabled = useThemeStore((s) => s.soundEnabled);
+  const toggleSound = useThemeStore((s) => s.toggleSound);
 
-  useEffect(() => {
-    const onOnline = () => setIsOnline(true);
-    const onOffline = () => setIsOnline(false);
-    window.addEventListener('online', onOnline);
-    window.addEventListener('offline', onOffline);
-    return () => {
-      window.removeEventListener('online', onOnline);
-      window.removeEventListener('offline', onOffline);
-    };
-  }, []);
+  const [roadmapOpen, setRoadmapOpen] = useState(false);
+  const location = useLocation();
 
-  const visibleModules = MODULE_CATALOG.filter((mod) => unlocked.includes(mod.slug));
-  const showNav = visibleModules.length > 1;
+  const nextUnlock = getNextUnlockProgress(level);
+
+  const habitsUnlocked = isUnlocked('habits');
+  const moneyUnlocked = isUnlocked('money');
+  const progressUnlocked =
+    isUnlocked('rpg_battle') || isUnlocked('community') || isUnlocked('insights');
+
+  // Day-1 opens clean with NO bottom nav bar clutter until at least Habits unlocks!
+  const visiblePillars: NavPillar[] = [];
+  if (habitsUnlocked || moneyUnlocked || progressUnlocked) {
+    visiblePillars.push({ id: 'today', label: 'Today', to: '/', icon: CheckCircle2 });
+  }
+  if (habitsUnlocked) {
+    visiblePillars.push({ id: 'habits', label: 'Habits', to: '/habits', icon: Flame });
+  }
+  if (moneyUnlocked) {
+    visiblePillars.push({ id: 'money', label: 'Money', to: '/money', icon: IndianRupee });
+  }
+  if (progressUnlocked) {
+    visiblePillars.push({ id: 'progress', label: 'Progress', to: '/progress', icon: Trophy });
+  }
+
+  const showNavBar = visiblePillars.length > 1;
+  const isOffline = typeof navigator !== 'undefined' && !navigator.onLine;
 
   return (
-    <div className="min-h-screen bg-bg-primary text-text-primary flex flex-col">
-      <header className="sticky top-0 z-30 border-b border-border bg-bg-primary/90 backdrop-blur">
-        <div className="mx-auto flex max-w-5xl items-center justify-between px-4 py-3">
-          <Link to="/" className="flex items-center gap-2.5">
-            <img src={planapeLogo} alt="PlanApe" className="h-8 w-8 rounded-lg" />
-            <div className="flex items-center gap-1.5">
-              <span className="font-extrabold tracking-tight text-base">PlanApe</span>
-              {isGuest && (
-                <span className="rounded-full bg-bg-secondary px-2 py-0.5 text-[11px] font-medium text-text-secondary">
-                  Guest
-                </span>
-              )}
-              {!isOnline && (
-                <span
-                  className="flex items-center gap-1 rounded-full bg-amber-500/15 px-2 py-0.5 text-[10px] font-bold text-amber-500"
-                  title="Working offline — changes saved in IndexedDB"
-                >
-                  <WifiOff className="h-3 w-3" />
-                  Offline
-                </span>
-              )}
+    <div className="min-h-dvh bg-bg-primary text-text-primary flex flex-col">
+      {/* Global Sensory Layer */}
+      <FlyingParticles />
+      <CelebrationOverlay />
+
+      {/* Top Tactile Header */}
+      <header className="sticky top-0 z-40 border-b border-border bg-glass pt-safe">
+        <div className="mx-auto flex max-w-4xl items-center justify-between gap-2 px-3 py-2.5 sm:px-5">
+          {/* [Ape + Greeting] */}
+          <Link to="/" className="flex min-w-0 items-center gap-2.5 group">
+            <PlanApeMascot
+              mood={isExhausted ? 'exhausted' : mascotMood}
+              outfit={activeOutfit}
+              size="xs"
+            />
+            <div className="min-w-0 leading-tight">
+              <p className="truncate text-sm font-extrabold text-text-primary group-hover:text-accent-primary transition-colors">
+                {getTimeGreeting(user.name === 'Friend' ? undefined : user.name)}
+              </p>
+              <div className="flex items-center gap-1.5 text-[11px] font-semibold text-text-muted">
+                <span>Lvl {level}</span>
+                {isCloudBacked && user.handle ? (
+                  <span className="truncate">· @{user.handle}</span>
+                ) : (
+                  <span>· Local Guest</span>
+                )}
+                {isOffline && (
+                  <span className="inline-flex items-center gap-0.5 text-amber-500">
+                    <WifiOff className="h-3 w-3" />
+                  </span>
+                )}
+              </div>
             </div>
           </Link>
 
-          <div className="flex items-center gap-2 sm:gap-3">
+          {/* [Streak] [Coins] [Next Unlock Pill] [Sound] [Settings] */}
+          <div className="flex items-center gap-1.5 sm:gap-2">
+            {/* Streak Pill */}
             <div
-              className="flex items-center gap-1.5 rounded-full border border-border bg-bg-card px-2.5 py-1 text-xs font-semibold"
-              title={`Daily streak (${freezesAvailable} freeze available)`}
+              className="pill-stat font-mono num-tabular text-orange-600 dark:text-orange-400"
+              title="Active Day Streak"
             >
-              <Flame className="h-3.5 w-3.5 text-accent-fire" />
-              <span>{streakDays}d</span>
-              {freezesAvailable > 0 && <span className="text-sky-400">❄️{freezesAvailable}</span>}
+              <span>🔥</span>
+              <span>{currentStreak}</span>
             </div>
 
-            <div className="flex items-center gap-1 rounded-full border border-border bg-bg-card px-2.5 py-1 text-xs font-mono font-bold">
-              <Coins className="h-3.5 w-3.5 text-accent-gold" />
+            {/* Coins Pill */}
+            <Link
+              to={progressUnlocked ? '/progress' : '/settings'}
+              className={cn(
+                'pill-stat font-mono num-tabular',
+                isExhausted
+                  ? 'border-rose-400 text-rose-600 dark:text-rose-400'
+                  : 'text-amber-600 dark:text-amber-400',
+              )}
+              title={
+                isExhausted
+                  ? 'Ape is Exhausted (0 HP) — complete 2 tasks or drink a Potion!'
+                  : 'Coins (RPG Survival & Community Fuel)'
+              }
+            >
+              <span>🪙</span>
               <span>{coins}</span>
-            </div>
+              {isExhausted && (
+                <span className="h-2 w-2 rounded-full bg-rose-500 animate-pulse" />
+              )}
+            </Link>
 
-            {gems > 0 && (
-              <div className="hidden sm:flex items-center gap-1 rounded-full border border-border bg-bg-card px-2.5 py-1 text-xs font-mono font-bold">
-                <Gem className="h-3.5 w-3.5 text-accent-gem" />
-                <span>{gems}</span>
-              </div>
+            {/* Next Unlock Pill */}
+            {nextUnlock.module && (
+              <button
+                type="button"
+                onClick={() => setRoadmapOpen(true)}
+                className="hidden sm:inline-flex items-center gap-1.5 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-3 py-1 text-xs font-bold text-emerald-700 dark:text-emerald-300 hover:bg-emerald-500/20 transition-colors"
+                title="View upcoming unlock progress"
+              >
+                <Sparkles className="h-3.5 w-3.5 text-emerald-500" />
+                <span className="num-tabular">{nextUnlock.label}</span>
+              </button>
             )}
 
+            {/* Mobile compact Next Unlock button */}
+            {nextUnlock.module && (
+              <button
+                type="button"
+                onClick={() => setRoadmapOpen(true)}
+                aria-label="Next Unlock Progress"
+                className="inline-flex sm:hidden items-center gap-1 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-1 text-[11px] font-bold text-emerald-700 dark:text-emerald-300"
+              >
+                <Sparkles className="h-3 w-3" />
+                <span className="num-tabular">
+                  {nextUnlock.current}/{nextUnlock.target}
+                </span>
+              </button>
+            )}
+
+            {/* 1-tap Sound Toggle */}
             <button
               type="button"
-              onClick={togglePrivacyBlur}
-              className="rounded-lg border border-border bg-bg-card p-2 text-text-secondary hover:text-text-primary"
-              title="Toggle ₹ Privacy Blur"
-              aria-label="Toggle privacy blur"
+              onClick={toggleSound}
+              aria-label={soundEnabled ? 'Mute sound effects' : 'Enable sound effects'}
+              title={soundEnabled ? 'Sound On' : 'Sound Muted'}
+              className="rounded-xl border border-border bg-bg-card p-2 text-text-secondary hover:bg-bg-elevated hover:text-text-primary transition-colors"
             >
-              {privacyBlur ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setFeatureLabOpen(true)}
-              className="flex items-center gap-1 rounded-lg border border-border bg-bg-card px-2.5 py-1.5 text-xs font-semibold text-accent-primary hover:bg-bg-secondary"
-              title="Feature Lab — unlock or preview modules"
-            >
-              <Sparkles className="h-3.5 w-3.5" />
-              <span className="hidden sm:inline">Feature Lab</span>
-            </button>
-
-            <Link
-              to={isGuest ? '/login' : '/settings'}
-              className="flex items-center gap-1.5 rounded-lg border border-border bg-bg-card px-2.5 py-1.5 text-xs font-semibold hover:bg-bg-secondary"
-            >
-              {isGuest ? (
-                <>
-                  <UserCheck className="h-3.5 w-3.5 text-accent-primary" />
-                  <span>Sync</span>
-                </>
+              {soundEnabled ? (
+                <Volume2 className="h-4 w-4 text-accent-primary" />
               ) : (
-                <>
-                  <Settings className="h-3.5 w-3.5" />
-                  <span className="hidden sm:inline">{user?.name?.split(' ')[0] || 'Account'}</span>
-                </>
+                <VolumeX className="h-4 w-4 text-text-muted" />
               )}
+            </button>
+
+            {/* Settings Gear */}
+            <Link
+              to="/settings"
+              aria-label="Settings"
+              className={cn(
+                'rounded-xl border border-border bg-bg-card p-2 transition-colors',
+                location.pathname === '/settings'
+                  ? 'border-accent-primary text-accent-primary bg-accent-primary/10'
+                  : 'text-text-secondary hover:bg-bg-elevated hover:text-text-primary',
+              )}
+            >
+              <Settings className="h-4 w-4" />
             </Link>
           </div>
         </div>
 
-        {showNav && (
-          <nav className="border-t border-border bg-bg-secondary/60">
-            <div className="mx-auto flex max-w-5xl items-center gap-1 overflow-x-auto px-4 py-1.5">
-              {visibleModules.map((mod) => {
-                const Icon = MODULE_ICONS[mod.slug];
-                return (
-                  <NavLink
-                    key={mod.slug}
-                    to={mod.route}
-                    end={mod.route === '/'}
-                    className={({ isActive }) =>
-                      `flex shrink-0 items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
-                        isActive
-                          ? 'bg-accent-primary text-white shadow-sm'
-                          : 'text-text-secondary hover:bg-bg-card hover:text-text-primary'
-                      }`
-                    }
-                  >
-                    <Icon className="h-3.5 w-3.5" />
-                    <span>{mod.name}</span>
-                  </NavLink>
-                );
-              })}
-              <NavLink
-                to="/settings"
-                className={({ isActive }) =>
-                  `ml-auto flex shrink-0 items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
-                    isActive
-                      ? 'bg-accent-primary text-white'
-                      : 'text-text-secondary hover:bg-bg-card hover:text-text-primary'
-                  }`
-                }
-              >
-                <Settings className="h-3.5 w-3.5" />
-                <span>Settings</span>
-              </NavLink>
-            </div>
+        {/* Desktop / Tablet Dynamic Navigation Strip (only once 2+ pillars unlocked) */}
+        {showNavBar && (
+          <nav
+            aria-label="Primary pillars"
+            className="hidden md:flex mx-auto max-w-4xl items-center gap-2 px-5 pb-2.5"
+          >
+            {visiblePillars.map((pillar) => {
+              const Icon = pillar.icon;
+              return (
+                <NavLink
+                  key={pillar.id}
+                  to={pillar.to}
+                  end={pillar.to === '/'}
+                  className={({ isActive }) =>
+                    cn(
+                      'inline-flex items-center gap-2 rounded-xl px-3.5 py-1.5 text-xs font-bold transition-all',
+                      isActive
+                        ? 'bg-accent-primary text-white shadow-sm'
+                        : 'text-text-secondary hover:bg-bg-secondary hover:text-text-primary',
+                    )
+                  }
+                >
+                  <Icon className="h-3.5 w-3.5" />
+                  <span>{pillar.label}</span>
+                </NavLink>
+              );
+            })}
           </nav>
         )}
       </header>
 
-      <main className="mx-auto w-full max-w-5xl flex-1 px-4 py-6">
-        {showBanner && (
-          <div className="mb-4 flex items-center justify-between gap-3 rounded-2xl border border-accent-primary/40 bg-accent-primary/10 px-4 py-3 text-xs">
-            <div className="flex items-center gap-2">
-              <Download className="h-4 w-4 shrink-0 text-accent-primary" />
-              <span className="font-semibold">
-                Install PlanApe on your home screen for instant offline access &amp; push reminders.
-              </span>
-            </div>
-            <div className="flex shrink-0 items-center gap-2">
-              <button
-                type="button"
-                onClick={install}
-                className="rounded-lg bg-accent-primary px-3 py-1.5 font-bold text-white"
-              >
-                Install
-              </button>
-              <button
-                type="button"
-                onClick={dismiss}
-                className="rounded-lg p-1 text-text-secondary hover:text-text-primary"
-                aria-label="Dismiss install prompt"
-              >
-                <X className="h-4 w-4" />
-              </button>
-            </div>
-          </div>
+      {/* Main Content Area */}
+      <main
+        className={cn(
+          'mx-auto w-full max-w-4xl flex-1 px-3 py-4 sm:px-5 sm:py-6',
+          showNavBar ? 'pb-24 md:pb-8' : 'pb-10',
         )}
+      >
         <Outlet />
       </main>
 
-      <footer className="border-t border-border py-4 text-center text-xs text-text-muted">
-        <div className="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-2 px-4">
-          <span>PlanApe — Built for Indian Freelance Developers</span>
-          <div className="flex items-center gap-4">
-            <Link to="/privacy" className="hover:text-text-primary">
-              Privacy
-            </Link>
-            <Link to="/terms" className="hover:text-text-primary">
-              Terms
-            </Link>
-            <Link to="/settings" className="hover:text-text-primary">
-              Settings
-            </Link>
+      {/* Mobile Dynamic Bottom Nav Bar (hidden on pure Day 1, max 4 pillars as unlocked) */}
+      {showNavBar && (
+        <nav
+          aria-label="Mobile bottom navigation"
+          className="md:hidden fixed bottom-0 inset-x-0 z-40 border-t border-border bg-glass pb-safe"
+        >
+          <div
+            className="mx-auto grid max-w-md px-2 pt-1.5"
+            style={{ gridTemplateColumns: `repeat(${visiblePillars.length}, minmax(0, 1fr))` }}
+          >
+            {visiblePillars.map((pillar) => {
+              const Icon = pillar.icon;
+              return (
+                <NavLink
+                  key={pillar.id}
+                  to={pillar.to}
+                  end={pillar.to === '/'}
+                  className={({ isActive }) =>
+                    cn(
+                      'flex flex-col items-center justify-center gap-0.5 rounded-2xl py-1.5 text-[11px] font-bold transition-all',
+                      isActive
+                        ? 'text-accent-primary bg-accent-primary/10'
+                        : 'text-text-muted hover:text-text-primary',
+                    )
+                  }
+                >
+                  <Icon className="h-5 w-5" />
+                  <span>{pillar.label}</span>
+                </NavLink>
+              );
+            })}
+          </div>
+        </nav>
+      )}
+
+      {/* Next Unlock Progression Ladder Modal */}
+      {roadmapOpen && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4 backdrop-blur-sm"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Unlock Progression Ladder"
+        >
+          <div className="card-tactile w-full max-w-md p-5">
+            <div className="flex items-center justify-between mb-3">
+              <div className="flex items-center gap-2">
+                <Sparkles className="h-5 w-5 text-accent-primary" />
+                <h2 className="text-base font-extrabold">Your Unlock Journey</h2>
+              </div>
+              <button
+                type="button"
+                onClick={() => setRoadmapOpen(false)}
+                className="rounded-xl p-1 text-text-muted hover:bg-bg-secondary"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+
+            <div className="space-y-2.5 max-h-[60vh] overflow-y-auto pr-1">
+              {MODULE_STAGES.map((stageDef) => {
+                const unlocked = isUnlocked(stageDef.slug);
+                return (
+                  <div
+                    key={stageDef.slug}
+                    className={cn(
+                      'flex items-start gap-3 rounded-2xl border p-3',
+                      unlocked
+                        ? 'border-emerald-500/30 bg-emerald-500/10'
+                        : 'border-border bg-bg-secondary/60',
+                    )}
+                  >
+                    <div
+                      className={cn(
+                        'mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-xs font-extrabold',
+                        unlocked
+                          ? 'bg-emerald-500 text-white'
+                          : 'bg-bg-card text-text-muted border border-border',
+                      )}
+                    >
+                      {unlocked ? '✓' : <Lock className="h-3 w-3" />}
+                    </div>
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center justify-between gap-2">
+                        <p className="text-sm font-bold text-text-primary">{stageDef.title}</p>
+                        {!unlocked && stageDef.rewardCoins > 0 && (
+                          <span className="text-[11px] font-bold text-amber-600 dark:text-amber-400 font-mono">
+                            +{stageDef.rewardCoins}🪙
+                          </span>
+                        )}
+                      </div>
+                      <p className="text-xs text-text-secondary mt-0.5">{stageDef.description}</p>
+                      <p className="text-[11px] font-semibold text-text-muted mt-1">
+                        {unlocked ? 'Unlocked' : `Unlock: ${stageDef.unlockHint}`}
+                      </p>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+
+            <div className="mt-4 flex items-center justify-between gap-2 border-t border-border pt-3">
+              <Link
+                to="/settings"
+                onClick={() => setRoadmapOpen(false)}
+                className="text-xs font-bold text-accent-primary hover:underline"
+              >
+                Need everything right now? Power Mode →
+              </Link>
+              <button
+                type="button"
+                onClick={() => setRoadmapOpen(false)}
+                className="btn-tactile-primary px-4 py-1.5 text-xs"
+              >
+                Got it
+              </button>
+            </div>
           </div>
         </div>
-      </footer>
-
-      <FeatureLabDrawer />
+      )}
     </div>
   );
 }

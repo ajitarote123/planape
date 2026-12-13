@@ -2,81 +2,55 @@
 
 namespace App\Services;
 
-use App\Models\Streak;
 use App\Models\User;
-use Carbon\Carbon;
-use Carbon\CarbonInterface;
+use Illuminate\Support\Carbon;
 
 class StreakService
 {
     /**
-     * Resolve effective local calendar date using a 2:00 AM late-night grace window.
+     * Record daily activity on the user's PlanApe logical date (respecting 2 AM night-owl grace).
+     * Automatically consumes 1 Streak Freeze if exactly 1 day was missed and a freeze is available.
      */
-    public function resolveEffectiveDate(CarbonInterface $timestamp, string $timezone = 'Asia/Kolkata'): Carbon
+    public function recordActivity(User $user, ?Carbon $moment = null): array
     {
-        $local = Carbon::instance($timestamp)->setTimezone($timezone);
+        $today = $user->logicalDate($moment);
+        $last = $user->last_active_date?->format('Y-m-d');
+        $freezeUsed = false;
 
-        if ($local->hour < 2) {
-            $local->subDay();
-        }
-
-        return $local->startOfDay();
-    }
-
-    /**
-     * Record a qualifying activity for the user, applying streak freezes if days were missed.
-     */
-    public function recordActivity(User $user, CarbonInterface $occurredAt): Streak
-    {
-        $streak = Streak::firstOrCreate(
-            ['user_id' => $user->id],
-            ['freezes_available' => (int) config('planape.gamification.default_freezes', 1)]
-        );
-
-        $effectiveDate = $this->resolveEffectiveDate($occurredAt, $user->timezone ?: 'Asia/Kolkata');
-        $effectiveDateStr = $effectiveDate->toDateString();
-
-        if ($streak->last_active_date === null) {
-            $streak->current_streak = 1;
-            $streak->longest_streak = max(1, $streak->longest_streak);
-            $streak->last_active_date = $effectiveDateStr;
-            $streak->save();
-
-            return $streak;
-        }
-
-        $lastActive = Carbon::createFromFormat('Y-m-d', $streak->last_active_date->toDateString(), 'UTC')->startOfDay();
-        $currentDay = Carbon::createFromFormat('Y-m-d', $effectiveDateStr, 'UTC')->startOfDay();
-        $gapDays = (int) $lastActive->diffInDays($currentDay, false);
-
-        if ($gapDays <= 0) {
-            // Already active on this date (or out-of-order historical sync)
-            return $streak;
-        }
-
-        if ($gapDays === 1) {
-            $streak->current_streak += 1;
+        if ($last === null) {
+            $user->current_streak = 1;
+            $user->combo_count = 1;
+        } elseif ($last === $today) {
+            // Same logical day: keep streak, bump session/daily combo
+            $user->combo_count = max(1, $user->combo_count + 1);
         } else {
-            $missedDays = $gapDays - 1;
-            if ($streak->freezes_available >= $missedDays) {
-                $streak->freezes_available -= $missedDays;
-                $streak->freezes_used_total += $missedDays;
-                $streak->current_streak += 1;
-            } else {
-                $streak->current_streak = 1;
+            $gapDays = Carbon::parse($last)->diffInDays(Carbon::parse($today), false);
+
+            if ($gapDays === 1) {
+                $user->current_streak = $user->current_streak + 1;
+                $user->combo_count = 1;
+            } elseif ($gapDays === 2 && $user->freezes_available > 0) {
+                $user->freezes_available = $user->freezes_available - 1;
+                $user->current_streak = $user->current_streak + 1;
+                $user->combo_count = 1;
+                $freezeUsed = true;
+            } elseif ($gapDays > 1) {
+                $user->current_streak = 1;
+                $user->combo_count = 1;
             }
         }
 
-        // Award 1 freeze every 30 days of continuous streak (max 3 held)
-        $maxFreezes = (int) config('planape.gamification.max_freezes', 3);
-        if ($streak->current_streak > 0 && $streak->current_streak % 30 === 0 && $streak->freezes_available < $maxFreezes) {
-            $streak->freezes_available += 1;
+        if ($user->current_streak > $user->longest_streak) {
+            $user->longest_streak = $user->current_streak;
         }
 
-        $streak->longest_streak = max($streak->longest_streak, $streak->current_streak);
-        $streak->last_active_date = $effectiveDateStr;
-        $streak->save();
+        $user->last_active_date = $today;
 
-        return $streak;
+        return [
+            'logical_date' => $today,
+            'current_streak' => $user->current_streak,
+            'longest_streak' => $user->longest_streak,
+            'freeze_used' => $freezeUsed,
+        ];
     }
 }

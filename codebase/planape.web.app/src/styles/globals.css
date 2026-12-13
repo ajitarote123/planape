@@ -5,17 +5,160 @@
 @tailwind utilities;
 
 @layer base {
-  html,
-  body {
+  html {
+    font-family: 'Plus Jakarta Sans', 'Inter', system-ui, -apple-system, sans-serif;
     background-color: var(--bg-primary);
     color: var(--text-primary);
-    font-family: 'Plus Jakarta Sans', Inter, system-ui, sans-serif;
-    -webkit-font-smoothing: antialiased;
+    -webkit-tap-highlight-color: transparent;
+    scroll-behavior: smooth;
+  }
+
+  body {
+    min-height: 100dvh;
+    background-color: var(--bg-primary);
+    color: var(--text-primary);
+    font-feature-settings: 'cv02', 'cv03', 'cv04', 'cv11';
+    overflow-x: hidden;
+  }
+
+  button,
+  [role='button'] {
+    touch-action: manipulation;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--accent-primary);
+    outline-offset: 2px;
   }
 }
 
-.privacy-blur {
-  filter: blur(6px);
-  user-select: none;
-  transition: filter 150ms ease;
+@layer components {
+  /* Tactile 3D Pill & Action Buttons (Duolingo x Things 3 feel) */
+  .btn-tactile {
+    @apply inline-flex items-center justify-center gap-2 rounded-2xl px-4 py-2.5 text-sm font-bold transition-all duration-150 select-none disabled:opacity-50 disabled:pointer-events-none;
+    transform: translateY(0);
+  }
+
+  .btn-tactile:active:not(:disabled) {
+    transform: translateY(2px);
+  }
+
+  .btn-tactile-primary {
+    @apply btn-tactile text-white;
+    background-color: var(--accent-primary);
+    box-shadow: 0 4px 0 var(--accent-primary-shadow);
+  }
+
+  .btn-tactile-primary:hover:not(:disabled) {
+    background-color: var(--accent-primary-hover);
+  }
+
+  .btn-tactile-primary:active:not(:disabled) {
+    box-shadow: 0 1px 0 var(--accent-primary-shadow);
+  }
+
+  .btn-tactile-secondary {
+    @apply btn-tactile border border-border bg-bg-card text-text-primary;
+    box-shadow: 0 3px 0 var(--border-color);
+  }
+
+  .btn-tactile-secondary:hover:not(:disabled) {
+    background-color: var(--bg-elevated);
+  }
+
+  .btn-tactile-secondary:active:not(:disabled) {
+    box-shadow: 0 1px 0 var(--border-color);
+  }
+
+  .btn-tactile-gold {
+    @apply btn-tactile text-slate-950;
+    background-color: var(--coin-color);
+    box-shadow: 0 4px 0 var(--coin-shadow);
+  }
+
+  .btn-tactile-gold:active:not(:disabled) {
+    box-shadow: 0 1px 0 var(--coin-shadow);
+  }
+
+  .btn-tactile-danger {
+    @apply btn-tactile text-white bg-rose-500;
+    box-shadow: 0 4px 0 #be123c;
+  }
+
+  .btn-tactile-danger:active:not(:disabled) {
+    box-shadow: 0 1px 0 #be123c;
+  }
+
+  /* Tactile Rounded Card */
+  .card-tactile {
+    @apply rounded-2xl border border-border bg-bg-card transition-colors duration-150;
+    box-shadow: var(--card-shadow);
+  }
+
+  /* Pill Badges */
+  .pill-stat {
+    @apply inline-flex items-center gap-1.5 rounded-full border border-border bg-bg-card px-3 py-1 text-xs font-bold transition-transform duration-150;
+    box-shadow: 0 2px 0 var(--border-color);
+  }
+
+  .pill-stat:active {
+    transform: translateY(1px);
+  }
+
+  /* Tabular numerals for INR currency & RPG counters */
+  .num-tabular {
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* Privacy blur for Money amounts */
+  .privacy-blur {
+    filter: blur(8px);
+    user-select: none;
+    transition: filter 180ms ease;
+  }
+
+  .privacy-blur:hover {
+    filter: blur(4px);
+  }
+}
+
+@layer utilities {
+  .pb-safe {
+    padding-bottom: max(0.75rem, env(safe-area-inset-bottom));
+  }
+
+  .pt-safe {
+    padding-top: max(0.5rem, env(safe-area-inset-top));
+  }
+
+  .bg-glass {
+    background-color: var(--glass-bg);
+    backdrop-filter: blur(14px);
+    -webkit-backdrop-filter: blur(14px);
+  }
+}
+
+@keyframes floatSlow {
+  0%,
+  100% {
+    transform: translateY(0px);
+  }
+  50% {
+    transform: translateY(-4px);
+  }
+}
+
+.animate-float-slow {
+  animation: floatSlow 3.2s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
 }

@@ -9,13 +9,14 @@ class ModuleSeeder extends Seeder
 {
     public function run(): void
     {
-        foreach (config('planape.modules', []) as $module) {
+        foreach (config('planape.modules', []) as $mod) {
             Module::updateOrCreate(
-                ['slug' => $module['slug']],
+                ['slug' => $mod['slug']],
                 [
-                    'name' => $module['name'],
-                    'description' => $module['description'],
-                    'is_default' => $module['is_default'],
+                    'name' => $mod['name'],
+                    'description' => $mod['description'] ?? null,
+                    'stage' => (int) ($mod['stage'] ?? 0),
+                    'is_default' => (bool) ($mod['is_default'] ?? false),
                 ]
             );
         }

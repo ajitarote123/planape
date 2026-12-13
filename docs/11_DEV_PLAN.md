@@ -1,79 +1,49 @@
-# 🚀 PlanApe — Development Plan
+# PlanApe V2 — Phased Development Plan
 
-> Realistic, phase-by-phase build roadmap aligned with our 5-Pillar V1 SaaS cut and V2+ expansion backlog.
-
----
-
-## Phase 0 — Repository, Architecture & Auth Wiring ✅
-
-- [x] Finalize design & architecture docs (`docs/00–12`)
-- [x] Configure root `.gitignore` (protect Firebase Admin JSON, VAPID private key, `.env` files)
-- [x] Scaffold `codebase/backend` (Laravel 12, Sanctum, `kreait/laravel-firebase`, `predis/predis`, Horizon)
-- [x] Implement base migrations (`users`, `user_settings`, `modules`, `user_modules`, `streaks`, `fcm_tokens`), `ModuleSeeder`
-- [x] Implement `/api/v1/health`, `/api/v1/auth/firebase` (Google + strict Apple-domain Email/Pass guard), `/api/v1/user` (profile, JSON export, account delete)
-- [x] Scaffold `codebase/planape.web.app` (Vite + React + TS + Tailwind + Zustand + TanStack Query + Dexie + PWA + Recharts + Framer Motion)
-- [x] Configure dual Vite build (`npm run build` -> `dist/`, `npm run build:embedded` -> `../backend/public/spa.html`)
-- [x] Implement Guest-first `/` Checklist starter + LoginPage + `/privacy` & `/terms` + Feature Lab drawer + Theme/Skin tokens
+> **Strategy:** Execute PlanApe V2 from a clean slate while preserving verified infrastructure (`Laravel 12`, `React 18 / Vite`, `Firebase`, dual build scripts, and `.env` configurations).
 
 ---
 
-## Phase 1 — Core Tasks & Offline Sync Engine ✅
+## Phase 0 — Snapshot, Clean Slate Reset & Architecture Docs
+- [x] Preserve V1 baseline in Git (commit `053d90f`) and archive V1 documentation into [`docs/v1-archive/`](./v1-archive/) *(optional `v1-archive` Git tag pending user preference)*
+- [x] Write V2 documentation suite ([`00_INDEX.md`](./00_INDEX.md), [`01_SPECIFICATION.md`](./01_SPECIFICATION.md), [`02_PROGRESSION_GAMIFICATION.md`](./02_PROGRESSION_GAMIFICATION.md), [`03_TECH_E2EE_SOCIAL.md`](./03_TECH_E2EE_SOCIAL.md), [`11_DEV_PLAN.md`](./11_DEV_PLAN.md), [`12_STATUS_TRACKER.md`](./12_STATUS_TRACKER.md))
+- [x] Preserve `.gitignore`, `assets/firebase/`, `.env` setups, `build.ps1`/`build.sh`, Laravel bootstrap/health infra, and Vite/PWA/Tailwind/Firebase configs
+- [x] Wipe V1 app-layer models, migrations, controllers, seeders, tests, and old React feature modules for the clean-slate V2 rebuild
 
-- [x] Backend migrations & CRUD: `tasks`, `task_subtasks`, `gamification_events`, `sync_logs`
-- [x] `POST /api/v1/sync/batch` (UUID upsert, guest-to-account merge, tombstone deletes, daily 250 coin cap)
-- [x] `StreakService` (2 AM late-night grace window, automatic streak freeze)
-- [x] Frontend Checklist: Framer Motion drag-and-drop reorder, 1-level subtasks, P1/P2/P3 priorities, tags, 3 Daily MIT focus tasks
-- [x] Inline Smart Trigger Pill detector (time/date, recurring, high-confidence currency `₹`/`rs`/`paid`)
+## Phase 1 — Core Identity, E2EE Engine, `.planape` Backup & Auth
+- [x] Frontend Web Crypto AES-GCM 256 + ECDSA P-256 keypair module (`src/lib/crypto.ts`) and `.planape` JSON backup import/export (`src/lib/backupFile.ts`)
+- [x] Backend migrations & models (`5` V2 migrations, `23` models) for `users` (anonymous keypair + Firebase UID + `/@handle` + RPG stats), `user_settings`, `modules`, `user_modules`, `sync_logs`
+- [x] Anonymous auth & challenge-verify endpoints (`POST /api/v1/auth/anonymous`, `/challenge`, `/verify` supporting SPKI PEM + ASN.1 DER / IEEE P1363 signatures)
+- [x] Firebase Google + Apple-domain Email/Password endpoint (`POST /api/v1/auth/firebase`) with seamless anonymous-to-Firebase account linking
+- [x] Account management, GDPR export (`GET /api/v1/user/export`), deletion (`DELETE /api/v1/user`), and `/privacy` & `/terms` pages
 
----
+## Phase 2 — `Today` Focus Hub, Celebrations Engine & Progressive Unlock Core
+- [x] Sensory Celebration Engine: Web Audio API synthesizer (`src/lib/sound.ts`), haptics (`src/lib/haptics.ts`), `ConfettiCanvas`, `FlyingParticles`, `PlanApeMascot` (moods + outfits), and `CelebrationOverlay`
+- [x] Progression Engine (Stages 0–6: `today`, `habits`, `schedule`, `rpg_battle`, `money`, `community`, `insights`), smart-intent detector (`useSmartTrigger`), and Settings Power Mode (`normal`, `expedited`, `direct`)
+- [x] `Today` Pillar: Day-1 ultra-minimal checklist + 2 guided starter wins -> Stage 2 Schedule/Week strip, reminders & hideable floating `"Power Up"` toggle (*Top-3 Focus, Important/Urgent, subtasks, drag-reorder*)
+- [x] Bidirectional E2EE `/api/v1/sync/batch` + Dexie IndexedDB schema (`src/lib/db.ts`, `src/lib/sync.ts`)
 
-## Phase 2 — Planner & Hybrid FCM Push ✅
+## Phase 3 — `Habits` Pillar & Hybrid Push Notifications
+- [x] `Habits` Pillar: Stage 1 1-tap daily check-ins + streak flames; Stage 2 `"Rest Day"` skip via Power Up; Stage 3 12-week (`84`-day) Consistency Heatmap Grid & weekly targets
+- [x] Hybrid Notification pipeline: local guest toast/banner queue + `fcm_tokens`, `SendFcmNotificationJob`, `DispatchDueReminders` (`planape:dispatch-reminders`), and `SendStreakRiskAlerts` (`planape:streak-risk-alerts`) for both `.planape` anonymous & Google/Apple accounts
 
-- [x] Backend: `DispatchDueReminders`, `SendStreakRiskAlerts`, & `ProcessRecurringEntries` Artisan commands + `SendFcmNotificationJob` via Redis/Horizon
-- [x] `POST /api/v1/user/fcm-token` device registration
-- [x] Frontend: Planner tab (`/planner`) with 7-day week strip, overdue & backlog moves, recurrence pickers, FCM token registration
+## Phase 4 — Full Habitica-Style RPG Engine (`Progress -> Quests & Boss`)
+- [x] Server-validated `GamificationService`, `StreakService` (2 AM grace + Streak Freezes), `BadgeEvaluatorService` (`11` badges), Daily 3 Quests, Mystery Loot Chests, and earned Skins/Outfits (zero shop)
+- [x] Ape HP & Energy lifecycle (`planape:nightly-rpg-rollover`, `0 HP` Exhausted recovery mode, `potion`, `freeze`, `boss_strike`, `boss_shield`, `quest_reroll`)
+- [x] Weekly Boss Battles (Solo scaled Bosses + optional mutual-friend Co-Op Mega Boss Raids) with animated critical-hit combat UI
 
----
+## Phase 5 — `Money` Pillar (Tier-1 Daily Log -> Tier-2 Full Cashbook)
+- [x] Money Tier-1 (Stage 4): Ultra-minimal daily `₹` expense log (integer paise), single monthly spend limit, and 1-tap Privacy Blur toggle (E2EE ciphertext payloads)
+- [x] Money Tier-2 Upgrade (Stage 5 or prominent upgrade): Full Income/Expense Cashbook, everyday Indian categories, `UPI/Cash/Card/Bank` tags, Monthly Category Budgets (80% alert), Savings Jars, Recurring bills, and UTF-8 BOM CSV Export
 
-## Phase 3 — Habits Tracker ✅
+## Phase 6 — Social Economy (`Progress -> Community`, `/@handle`) & `Full Insights`
+- [x] Backend migrations, anti-abuse guards, and endpoints for `follows`, `borrow_requests` (1 active, `5`–`100` coins), `coin_loans` (0% interest, 25% auto-repay + 1-tap Repay Early), and `coin_donations` (capped `Rep+`)
+- [x] Community UI: Following Inspiration Feed, Borrow Requests Board, Lend/Donate modals, Borrow/Lend Ledger, and opt-in public `/u/:handle` & `/@:handle` Showcase Card
+- [x] Stage 6 `Full Insights` inside `Progress`: Recharts analytics across Tasks, Habits & Money + complete Trophy & Outfit showcase
 
-- [x] Backend: `habits`, `habit_logs` CRUD + streak calculation + `/sync/batch` integration
-- [x] Frontend: Habits tab (`/habits`), one-tap daily check-ins, 12-week (84-day) GitHub-style consistency heatmap
-
----
-
-## Phase 4 — Finance Cashbook, Budgets & Reports ✅
-
-- [x] Backend: `transactions` (`amount_paise`, `payment_method`), `budgets` (80% threshold FCM alert), `ReportService` (monthly P&L, category sums, 6-month series), CSV export
-- [x] Frontend: 3-tap Quick Add Transaction, Indian freelancer categories, recurring toggle, Budget progress bars, Privacy Blur toggle, UTF-8 CSV export
-- [x] Dashboard (`/dashboard`): Income vs Expense grouped bar, Expense Category donut, Savings trend line, KPI completion summary
-
----
-
-## Phase 5 — Full V1 Gamification & Skin Store ✅
-
-- [x] Backend: `badges`, `user_badges`, `purchased_items`, `BadgeEvaluatorService`, server-authoritative `RewardsController`
-- [x] Frontend: `/rewards` page with Skin Store (4 V1 skins), Flashy Task Label shop (`SHIP IT`, `BILLABLE`, `URGENT`, `DEEP WORK`), Streak Freeze shop (`5 💎`), Badges grid, Shareable progress card
-
----
-
-## Phase 6 — V1 Launch Hardening & CI ✅ (Code Complete; Live Deploy Pending User Infra)
-
-- [x] React `ErrorBoundary`, online/offline indicator pill, lazy-loaded route code-splitting
-- [x] Custom PWA install prompt (3rd-session trigger, 7-day snooze)
-- [x] ESLint clean configuration (`npm run lint`) + GitHub Actions CI (`.github/workflows/ci.yml`)
-- [ ] Live production deploy: `firebase deploy --only hosting:planape` + Linux VPS Laravel/MySQL/Redis/Horizon setup
-
----
-
-## Phase 7+ — V2 Expansion Backlog (Post-Traction)
-
-- [ ] Daily 3 Quests + Mystery Loot Crate + Zero-Spend Day bonus + Web Audio chimes
-- [ ] DomPDF GST Invoices + Client CRM + TDS/GST Registers + Multi-Currency + Multi-Wallet
-- [ ] Pomodoro Focus Timer + Weekly Review Wizard + Mood & Learning Trackers
-- [ ] Gemini AI Auto-Categorisation & Smart Insights + Friend Leaderboards + Razorpay Monetization
-
----
-
-> **Document Status:** ✅ V1 Engineering Complete  
-> **Last Updated:** 2026-12-08
+## Phase 7 — Hardening, Security Audit, Verification & Deployment Prep
+- [x] Run PHPUnit test suite (`cd codebase/backend; php artisan test`) and verify backend: **13 passed (209 assertions)** across `Unit\ExampleTest`, `AuthAndProfileTest`, `CommunitySocialEconomyTest`, `HealthTest`, `ModulesAndSyncTest`, and `RpgAndCommandsTest` (with Sanctum guard reset in `tests/TestCase.php` and deterministic ECDSA P-256 fixture in `tests/Feature/AuthAndProfileTest.php`), plus `php -l` (`84` PHP files OK), `php artisan route:list --path=api/v1` (`30` routes), `php artisan schedule:list` (`3` commands), and 10-step SQLite `:memory:` Laravel `HttpKernel` E2E (`ALL_BACKEND_KERNEL_E2E_PASSED`)
+- [x] Frontend verification (`npm run lint` exit `0`, `npm run build` `2859` modules, `npm run build:embedded` synced to `codebase/backend/public/spa.html`)
+- [x] Live headless Chrome CDP E2E QA (`ERRORS_COUNT=0`, `ALL_BROWSER_E2E_PASSED`) across Day-1 `Today` -> `Habits` unlock `CelebrationOverlay` -> `Habits` -> Smart Intent -> Settings Power Mode -> `Money` Full Cashbook Dark Mode -> `Quests & Boss` -> `/@handle`
+- [x] Finalize [`docs/12_STATUS_TRACKER.md`](./12_STATUS_TRACKER.md) and pre-deployment handoff checklist
+- [ ] Deploy to live Firebase Hosting (`planape.web.app`) and Linux Laravel/MySQL/Redis/Horizon production server *(pending user infra)*

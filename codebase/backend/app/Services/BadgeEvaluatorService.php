@@ -3,78 +3,139 @@
 namespace App\Services;
 
 use App\Models\Badge;
-use App\Models\HabitLog;
-use App\Models\PurchasedItem;
-use App\Models\Task;
-use App\Models\Transaction;
+use App\Models\BossParticipant;
+use App\Models\CoinLoan;
 use App\Models\User;
-use Illuminate\Support\Facades\DB;
+use App\Models\UserBadge;
+use Database\Seeders\BadgeSeeder;
 
 class BadgeEvaluatorService
 {
-    public function evaluate(User $user): void
+    public function ensureCatalogSeeded(): void
     {
-        $earnedSlugs = $user->badges()->pluck('slug')->all();
-        $candidates = [];
+        if (Badge::count() === 0) {
+            (new BadgeSeeder())->run();
+        }
+    }
 
-        if (!in_array('first-step', $earnedSlugs, true)
-            && Task::where('user_id', $user->id)->where('status', 'done')->whereNull('deleted_at')->exists()) {
-            $candidates[] = 'first-step';
+    /**
+     * Evaluate and grant any newly earned badges, skins, and outfits for the user.
+     *
+     * @return array{new_badges: array<int, array>, newly_unlocked_skins: array<int, string>, newly_unlocked_outfits: array<int, string>}
+     */
+    public function evaluate(User $user): array
+    {
+        $this->ensureCatalogSeeded();
+        $settings = $user->settings()->first();
+
+        $existingBadgeIds = $user->userBadges()->pluck('badge_id')->all();
+        $badgesBySlug = Badge::all()->keyBy('slug');
+
+        $eventCount = $user->gamificationEvents()->count();
+        $bossWins = BossParticipant::where('user_id', $user->id)
+            ->whereHas('boss', fn ($q) => $q->whereNotNull('defeated_at'))
+            ->count();
+        $repaidLoansCount = CoinLoan::where('borrower_id', $user->id)
+            ->where('status', 'repaid')
+            ->count();
+
+        $qualifying = [];
+        if ($eventCount >= 1) {
+            $qualifying[] = 'first_win';
+        }
+        if ($user->longest_streak >= 3) {
+            $qualifying[] = 'streak_3';
+        }
+        if ($user->longest_streak >= 7) {
+            $qualifying[] = 'streak_7';
+        }
+        if ($user->longest_streak >= 14) {
+            $qualifying[] = 'streak_14';
+        }
+        if ($user->longest_streak >= 30) {
+            $qualifying[] = 'streak_30';
+        }
+        if ($user->level >= 4) {
+            $qualifying[] = 'level_4';
+        }
+        if ($user->level >= 7) {
+            $qualifying[] = 'level_7';
+        }
+        if ($bossWins >= 1) {
+            $qualifying[] = 'boss_slayer';
+        }
+        if ($user->rep_plus >= 5) {
+            $qualifying[] = 'generous_ape';
+        }
+        if ($user->rep_plus >= 10) {
+            $qualifying[] = 'patron_ape';
+        }
+        if ($repaidLoansCount >= 1) {
+            $qualifying[] = 'debt_free';
         }
 
-        if (!in_array('money-moves', $earnedSlugs, true)
-            && Transaction::where('user_id', $user->id)->whereNull('deleted_at')->exists()) {
-            $candidates[] = 'money-moves';
-        }
+        $newBadges = [];
+        $newSkins = [];
+        $newOutfits = [];
 
-        if (!in_array('creature-of-habit', $earnedSlugs, true)
-            && HabitLog::where('user_id', $user->id)->whereNull('deleted_at')->exists()) {
-            $candidates[] = 'creature-of-habit';
-        }
+        $unlockedSkins = $settings?->unlocked_skins ?? ['classic-jungle'];
+        $unlockedOutfits = $settings?->unlocked_outfits ?? ['starter'];
 
-        $streak = $user->streak()->first();
-        if ($streak) {
-            if (!in_array('seven-day-warrior', $earnedSlugs, true) && $streak->longest_streak >= 7) {
-                $candidates[] = 'seven-day-warrior';
+        foreach ($qualifying as $slug) {
+            /** @var Badge|null $badge */
+            $badge = $badgesBySlug->get($slug);
+            if (! $badge || in_array($badge->id, $existingBadgeIds, true)) {
+                continue;
             }
-            if (!in_array('month-strong', $earnedSlugs, true) && $streak->longest_streak >= 30) {
-                $candidates[] = 'month-strong';
-            }
-        }
 
-        if (!in_array('lakh-club', $earnedSlugs, true)) {
-            $totalIncomePaise = (int) Transaction::where('user_id', $user->id)
-                ->whereNull('deleted_at')
-                ->where('type', 'income')
-                ->sum('amount_paise');
-            if ($totalIncomePaise >= 10000000) { // ₹1,00,000 = 10,000,000 paise
-                $candidates[] = 'lakh-club';
-            }
-        }
-
-        if (!in_array('skin-collector', $earnedSlugs, true)) {
-            $ownedSkinsCount = PurchasedItem::where('user_id', $user->id)
-                ->where('item_type', 'skin')
-                ->distinct('item_slug')
-                ->count('item_slug');
-            if ($ownedSkinsCount >= 1) { // classic-jungle (free) + 1 purchased = 2+ skins
-                $candidates[] = 'skin-collector';
-            }
-        }
-
-        if (empty($candidates)) {
-            return;
-        }
-
-        $badgeIds = Badge::whereIn('slug', $candidates)->pluck('id')->all();
-        foreach ($badgeIds as $badgeId) {
-            DB::table('user_badges')->insertOrIgnore([
+            $earnedAt = now();
+            UserBadge::create([
                 'user_id' => $user->id,
-                'badge_id' => $badgeId,
-                'earned_at' => now(),
-                'created_at' => now(),
-                'updated_at' => now(),
+                'badge_id' => $badge->id,
+                'earned_at' => $earnedAt,
             ]);
+
+            $existingBadgeIds[] = $badge->id;
+            $newBadges[] = array_merge($badge->toApiArray(), [
+                'earned_at' => $earnedAt->toIso8601String(),
+                'unlocked_at' => $earnedAt->toIso8601String(),
+            ]);
+
+            if ($slug === 'streak_30') {
+                $maxFreezes = (int) config('planape.rpg.max_freezes', 5);
+                if ($user->freezes_available < $maxFreezes) {
+                    $user->freezes_available = min($maxFreezes, $user->freezes_available + 1);
+                    $user->save();
+                }
+            }
+
+            if ($badge->reward_skin && ! in_array($badge->reward_skin, $unlockedSkins, true)) {
+                $unlockedSkins[] = $badge->reward_skin;
+                $newSkins[] = $badge->reward_skin;
+            }
+
+            if ($badge->reward_outfit && ! in_array($badge->reward_outfit, $unlockedOutfits, true)) {
+                $unlockedOutfits[] = $badge->reward_outfit;
+                $newOutfits[] = $badge->reward_outfit;
+            }
         }
+
+        // Additional direct level cosmetic unlocks
+        if ($user->level >= 3 && ! in_array('shades', $unlockedOutfits, true)) {
+            $unlockedOutfits[] = 'shades';
+            $newOutfits[] = 'shades';
+        }
+
+        if ($settings && (! empty($newSkins) || ! empty($newOutfits))) {
+            $settings->unlocked_skins = array_values(array_unique($unlockedSkins));
+            $settings->unlocked_outfits = array_values(array_unique($unlockedOutfits));
+            $settings->save();
+        }
+
+        return [
+            'new_badges' => $newBadges,
+            'newly_unlocked_skins' => $newSkins,
+            'newly_unlocked_outfits' => $newOutfits,
+        ];
     }
 }

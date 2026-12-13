@@ -1,49 +1,57 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 
 interface BeforeInstallPromptEvent extends Event {
   prompt: () => Promise<void>;
-  userChoice: Promise<{ outcome: 'accepted' | 'dismissed' }>;
+  userChoice: Promise<{ outcome: 'accepted' | 'dismissed'; platform: string }>;
 }
-
-const SESSION_KEY = 'planape_session_count';
-const DISMISS_KEY = 'planape_install_dismissed_until';
 
 export function usePwaInstall() {
   const [deferredPrompt, setDeferredPrompt] = useState<BeforeInstallPromptEvent | null>(null);
-  const [showBanner, setShowBanner] = useState(false);
+  const [isInstalled, setIsInstalled] = useState<boolean>(() => {
+    if (typeof window === 'undefined') return false;
+    return (
+      window.matchMedia('(display-mode: standalone)').matches ||
+      Boolean((window.navigator as unknown as { standalone?: boolean }).standalone)
+    );
+  });
+
+  const isIosSafari =
+    typeof navigator !== 'undefined' &&
+    /iphone|ipad|ipod/i.test(navigator.userAgent) &&
+    !/crios|fxios/i.test(navigator.userAgent);
 
   useEffect(() => {
-    const count = Number(localStorage.getItem(SESSION_KEY) || '0') + 1;
-    localStorage.setItem(SESSION_KEY, String(count));
-
-    const dismissedUntil = Number(localStorage.getItem(DISMISS_KEY) || '0');
-    const canShowBySession = count >= 3 && Date.now() > dismissedUntil;
-
-    const handler = (e: Event) => {
+    const onBeforeInstall = (e: Event) => {
       e.preventDefault();
       setDeferredPrompt(e as BeforeInstallPromptEvent);
-      if (canShowBySession) {
-        setShowBanner(true);
-      }
     };
 
-    window.addEventListener('beforeinstallprompt', handler);
-    return () => window.removeEventListener('beforeinstallprompt', handler);
+    const onAppInstalled = () => {
+      setIsInstalled(true);
+      setDeferredPrompt(null);
+    };
+
+    window.addEventListener('beforeinstallprompt', onBeforeInstall);
+    window.addEventListener('appinstalled', onAppInstalled);
+
+    return () => {
+      window.removeEventListener('beforeinstallprompt', onBeforeInstall);
+      window.removeEventListener('appinstalled', onAppInstalled);
+    };
   }, []);
 
-  const install = async () => {
-    if (!deferredPrompt) return;
+  const promptInstall = useCallback(async (): Promise<boolean> => {
+    if (!deferredPrompt) return false;
     await deferredPrompt.prompt();
-    await deferredPrompt.userChoice;
+    const choice = await deferredPrompt.userChoice;
     setDeferredPrompt(null);
-    setShowBanner(false);
-  };
+    return choice.outcome === 'accepted';
+  }, [deferredPrompt]);
 
-  const dismiss = () => {
-    // Snooze for 7 days
-    localStorage.setItem(DISMISS_KEY, String(Date.now() + 7 * 86400 * 1000));
-    setShowBanner(false);
+  return {
+    canInstall: Boolean(deferredPrompt) && !isInstalled,
+    isInstalled,
+    isIosSafari: isIosSafari && !isInstalled,
+    promptInstall,
   };
-
-  return { canInstall: Boolean(deferredPrompt), showBanner, install, dismiss };
 }

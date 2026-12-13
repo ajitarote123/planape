@@ -7,28 +7,26 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class Transaction extends Model
 {
+    public $timestamps = false;
+
     protected $fillable = [
         'uuid',
         'user_id',
+        'ciphertext',
+        'encryption_iv',
         'type',
-        'amount_paise',
-        'category',
-        'payment_method',
-        'note',
-        'is_recurring',
-        'recurrence_rule',
         'transacted_at',
-        'client_updated_at',
+        'created_at',
+        'updated_at',
         'deleted_at',
     ];
 
     protected function casts(): array
     {
         return [
-            'amount_paise' => 'integer',
-            'is_recurring' => 'boolean',
             'transacted_at' => 'datetime',
-            'client_updated_at' => 'datetime',
+            'created_at' => 'datetime',
+            'updated_at' => 'datetime',
             'deleted_at' => 'datetime',
         ];
     }
@@ -36,5 +34,19 @@ class Transaction extends Model
     public function user(): BelongsTo
     {
         return $this->belongsTo(User::class);
+    }
+
+    public function toSyncArray(): array
+    {
+        return [
+            'uuid' => $this->uuid,
+            'ciphertext' => $this->ciphertext,
+            'encryption_iv' => $this->encryption_iv,
+            'type' => $this->type,
+            'transacted_at' => $this->transacted_at?->toIso8601String(),
+            'created_at' => $this->created_at?->toIso8601String(),
+            'updated_at' => $this->updated_at?->toIso8601String(),
+            'deleted_at' => $this->deleted_at?->toIso8601String(),
+        ];
     }
 }

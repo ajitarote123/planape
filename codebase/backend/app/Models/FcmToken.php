@@ -9,16 +9,16 @@ class FcmToken extends Model
 {
     protected $fillable = [
         'user_id',
-        'token_hash',
         'token',
-        'device_label',
-        'last_seen_at',
+        'token_hash',
+        'platform',
+        'last_used_at',
     ];
 
     protected function casts(): array
     {
         return [
-            'last_seen_at' => 'datetime',
+            'last_used_at' => 'datetime',
         ];
     }
 

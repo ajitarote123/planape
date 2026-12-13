@@ -10,12 +10,14 @@ class Module extends Model
         'slug',
         'name',
         'description',
+        'stage',
         'is_default',
     ];
 
     protected function casts(): array
     {
         return [
+            'stage' => 'integer',
             'is_default' => 'boolean',
         ];
     }

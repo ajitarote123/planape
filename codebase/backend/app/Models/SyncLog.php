@@ -9,15 +9,18 @@ class SyncLog extends Model
 {
     protected $fillable = [
         'user_id',
-        'client_batch_id',
-        'processed_count',
+        'items_pushed',
+        'items_pulled',
+        'events_processed',
         'synced_at',
     ];
 
     protected function casts(): array
     {
         return [
-            'processed_count' => 'integer',
+            'items_pushed' => 'integer',
+            'items_pulled' => 'integer',
+            'events_processed' => 'integer',
             'synced_at' => 'datetime',
         ];
     }

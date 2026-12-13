@@ -12,11 +12,11 @@ class EnsureModuleUnlocked
     {
         $user = $request->user();
 
-        if (!$user || !$user->hasUnlockedModule($moduleSlug)) {
+        if (! $user || ! $user->hasModuleUnlocked($moduleSlug)) {
             return response()->json([
                 'message' => "Module '{$moduleSlug}' is not unlocked yet.",
                 'module' => $moduleSlug,
-            ], Response::HTTP_FORBIDDEN);
+            ], 403);
         }
 
         return $next($request);

@@ -39,7 +39,7 @@ export async function signInWithAppleEmail(
 ): Promise<{ idToken: string | null; verificationSent: boolean }> {
   if (!isAppleEmail(email)) {
     throw new Error(
-      'Email & Password sign-in is strictly for Apple/iPhone emails (@icloud.com, @me.com, @mac.com). Please use Google Sign-In instead.',
+      'Email & Password sign-in is strictly for Apple/iPhone emails (@icloud.com, @me.com, @mac.com, @privaterelay.appleid.com). Please use Google Sign-In instead.',
     );
   }
 

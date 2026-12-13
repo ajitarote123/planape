@@ -3,57 +3,62 @@
 namespace App\Console\Commands;
 
 use App\Jobs\SendFcmNotificationJob;
-use App\Models\Streak;
+use App\Models\User;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\Cache;
 
 class SendStreakRiskAlerts extends Command
 {
-    protected $signature = 'planape:streak-risk-alerts';
-    protected $description = 'Notify signed-in users at 9 PM local time if their active streak is at risk';
+    protected $signature = 'planape:streak-risk-alerts {--force : Bypass evening hour check for testing}';
+
+    protected $description = 'Send evening streak and Ape HP risk alerts to active cloud users';
 
     public function handle(): int
     {
+        $force = (bool) $this->option('force');
         $sent = 0;
 
-        Streak::with('user')
-            ->where('current_streak', '>', 0)
-            ->chunkById(100, function ($streaks) use (&$sent) {
-                foreach ($streaks as $streak) {
-                    $user = $streak->user;
-                    if (!$user) {
+        User::with('settings')
+            ->where('current_streak', '>=', 1)
+            ->whereHas('fcmTokens')
+            ->chunkById(100, function ($users) use ($force, &$sent) {
+                foreach ($users as $user) {
+                    if ($user->settings && ! $user->settings->notifications_enabled) {
                         continue;
                     }
 
                     $tz = $user->timezone ?: 'Asia/Kolkata';
-                    $localNow = now($tz);
-                    if ($localNow->hour !== 21) {
+                    try {
+                        $localNow = now()->setTimezone($tz);
+                    } catch (\Throwable) {
+                        $localNow = now()->setTimezone('Asia/Kolkata');
+                    }
+
+                    if (! $force && ($localNow->hour < 19 || $localNow->hour > 22)) {
                         continue;
                     }
 
-                    $todayStr = $localNow->toDateString();
-                    $lastActiveStr = $streak->last_active_date?->toDateString();
-                    if ($lastActiveStr === $todayStr) {
+                    $logicalDate = $user->logicalDate();
+                    if ($user->last_active_date?->format('Y-m-d') === $logicalDate) {
                         continue;
                     }
 
-                    $cacheKey = "streak_risk_alert:{$user->id}:{$todayStr}";
-                    if (Cache::has($cacheKey)) {
+                    $cacheKey = "streak_risk_alert:{$user->id}:{$logicalDate}";
+                    if (! $force && ! Cache::add($cacheKey, true, now()->addHours(20))) {
                         continue;
                     }
 
-                    Cache::put($cacheKey, true, now()->addHours(12));
                     SendFcmNotificationJob::dispatch(
                         $user->id,
-                        "🔥 Keep your {$streak->current_streak}-day streak alive!",
-                        'Complete one quick task or habit before 2 AM to protect your streak.',
-                        ['route' => '/']
+                        "Keep your {$user->current_streak}-day streak alive!",
+                        'Check off one quick win before tonight ends to protect your Ape HP and streak.',
+                        ['type' => 'streak_risk', 'streak' => (string) $user->current_streak]
                     );
                     $sent++;
                 }
             });
 
-        $this->info("Dispatched {$sent} streak risk alerts.");
+        $this->info("Queued {$sent} streak risk alert(s).");
 
         return self::SUCCESS;
     }

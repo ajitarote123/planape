@@ -7,23 +7,26 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class Budget extends Model
 {
+    public $timestamps = false;
+
     protected $fillable = [
         'uuid',
         'user_id',
-        'category',
-        'amount_paise',
+        'ciphertext',
+        'encryption_iv',
         'month_year',
         'alert_80_sent_at',
-        'client_updated_at',
+        'created_at',
+        'updated_at',
         'deleted_at',
     ];
 
     protected function casts(): array
     {
         return [
-            'amount_paise' => 'integer',
             'alert_80_sent_at' => 'datetime',
-            'client_updated_at' => 'datetime',
+            'created_at' => 'datetime',
+            'updated_at' => 'datetime',
             'deleted_at' => 'datetime',
         ];
     }
@@ -31,5 +34,19 @@ class Budget extends Model
     public function user(): BelongsTo
     {
         return $this->belongsTo(User::class);
+    }
+
+    public function toSyncArray(): array
+    {
+        return [
+            'uuid' => $this->uuid,
+            'ciphertext' => $this->ciphertext,
+            'encryption_iv' => $this->encryption_iv,
+            'month_year' => $this->month_year,
+            'alert_80_sent_at' => $this->alert_80_sent_at?->toIso8601String(),
+            'created_at' => $this->created_at?->toIso8601String(),
+            'updated_at' => $this->updated_at?->toIso8601String(),
+            'deleted_at' => $this->deleted_at?->toIso8601String(),
+        ];
     }
 }

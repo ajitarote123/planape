@@ -13,8 +13,8 @@ class GamificationEvent extends Model
         'event_type',
         'entity_uuid',
         'coins_awarded',
-        'gems_awarded',
         'xp_awarded',
+        'boss_damage',
         'occurred_at',
     ];
 
@@ -22,8 +22,8 @@ class GamificationEvent extends Model
     {
         return [
             'coins_awarded' => 'integer',
-            'gems_awarded' => 'integer',
             'xp_awarded' => 'integer',
+            'boss_damage' => 'integer',
             'occurred_at' => 'datetime',
         ];
     }

@@ -11,32 +11,37 @@ use Illuminate\Support\Str;
  */
 class UserFactory extends Factory
 {
-    /**
-     * The current password being used by the factory.
-     */
     protected static ?string $password;
 
-    /**
-     * Define the model's default state.
-     *
-     * @return array<string, mixed>
-     */
     public function definition(): array
     {
         return [
             'uuid' => (string) Str::uuid(),
             'auth_source' => 'google',
+            'handle' => Str::slug(fake()->unique()->word().'-ape-'.fake()->numberBetween(10, 9999)),
             'name' => fake()->name(),
             'email' => fake()->unique()->safeEmail(),
+            'xp' => 0,
+            'level' => 1,
+            'coins' => 0,
+            'hp' => 100,
+            'energy' => 100,
+            'is_exhausted' => false,
+            'exhausted_recovery_count' => 0,
+            'rep_plus' => 0,
+            'current_streak' => 0,
+            'longest_streak' => 0,
+            'freezes_available' => 1,
+            'combo_count' => 0,
+            'is_public_profile' => false,
+            'power_mode' => 'normal',
+            'timezone' => 'Asia/Kolkata',
             'email_verified_at' => now(),
             'password' => static::$password ??= Hash::make('password'),
             'remember_token' => Str::random(10),
         ];
     }
 
-    /**
-     * Indicate that the model's email address should be unverified.
-     */
     public function unverified(): static
     {
         return $this->state(fn (array $attributes) => [

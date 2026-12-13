@@ -4,12 +4,15 @@ namespace App\Jobs;
 
 use App\Models\User;
 use App\Services\NotificationService;
+use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
-use Illuminate\Foundation\Queue\Queueable;
+use Illuminate\Foundation\Bus\Dispatchable;
+use Illuminate\Queue\InteractsWithQueue;
+use Illuminate\Queue\SerializesModels;
 
 class SendFcmNotificationJob implements ShouldQueue
 {
-    use Queueable;
+    use Dispatchable, InteractsWithQueue, Queueable, SerializesModels;
 
     /**
      * @param  array<string, string>  $data
@@ -24,7 +27,7 @@ class SendFcmNotificationJob implements ShouldQueue
     public function handle(NotificationService $notifications): void
     {
         $user = User::with('settings')->find($this->userId);
-        if (!$user) {
+        if (! $user) {
             return;
         }
 

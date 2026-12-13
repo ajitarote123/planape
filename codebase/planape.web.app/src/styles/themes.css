@@ -1,83 +1,210 @@
-/* Classic Jungle (Default Light) */
+/* PlanApe V2 Theme System: Crisp Light/Dark + 4 Earned Skins */
+
 :root,
-:root[data-skin='classic-jungle'] {
+[data-skin='classic-jungle'] {
   --bg-primary: #f7faf8;
-  --bg-secondary: #edf4ef;
+  --bg-secondary: #eaf3ed;
   --bg-card: #ffffff;
-  --text-primary: #0f1f17;
-  --text-secondary: #43594d;
-  --text-muted: #6c8075;
-  --accent-primary: #10b981;
-  --accent-secondary: #1b4332;
-  --coin-color: #f59e0b;
-  --gem-color: #6366f1;
-  --streak-fire: #f43f5e;
-  --border-color: #d7e5dc;
-}
-
-:root.dark,
-:root.dark[data-skin='classic-jungle'] {
-  --bg-primary: #0a120e;
-  --bg-secondary: #111f18;
-  --bg-card: #16281f;
-  --text-primary: #ecfdf5;
-  --text-secondary: #a7c4b5;
-  --text-muted: #6e8f7e;
-  --accent-primary: #10b981;
-  --accent-secondary: #34d399;
-  --coin-color: #fbbf24;
-  --gem-color: #818cf8;
-  --streak-fire: #fb7185;
-  --border-color: #233c2f;
-}
-
-/* Skin: Midnight Hustle */
-:root[data-skin='midnight-hustle'],
-:root.dark[data-skin='midnight-hustle'] {
-  --bg-primary: #090d1f;
-  --bg-secondary: #101736;
-  --bg-card: #161f47;
-  --text-primary: #f1f5f9;
-  --text-secondary: #94a3b8;
+  --bg-elevated: #f2f8f4;
+  --text-primary: #0f172a;
+  --text-secondary: #334155;
   --text-muted: #64748b;
-  --accent-primary: #f43f5e;
-  --accent-secondary: #8b5cf6;
-  --coin-color: #fbbf24;
-  --gem-color: #a78bfa;
-  --streak-fire: #fb7185;
-  --border-color: #243063;
-}
-
-/* Skin: Desi Gold */
-:root[data-skin='desi-gold'],
-:root.dark[data-skin='desi-gold'] {
-  --bg-primary: #12100b;
-  --bg-secondary: #1c1810;
-  --bg-card: #241f14;
-  --text-primary: #fef9c3;
-  --text-secondary: #d6c99a;
-  --text-muted: #9a8d63;
-  --accent-primary: #f59e0b;
-  --accent-secondary: #22c55e;
-  --coin-color: #fde047;
-  --gem-color: #38bdf8;
+  --accent-primary: #10b981;
+  --accent-primary-hover: #059669;
+  --accent-primary-shadow: #047857;
+  --accent-secondary: #1b4332;
+  --accent-soft: rgba(16, 185, 129, 0.12);
+  --coin-color: #f59e0b;
+  --coin-shadow: #b45309;
+  --gem-color: #8b5cf6;
   --streak-fire: #f97316;
-  --border-color: #3a311e;
+  --hp-color: #ef4444;
+  --energy-color: #06b6d4;
+  --xp-color: #6366f1;
+  --success-color: #10b981;
+  --warning-color: #f59e0b;
+  --danger-color: #ef4444;
+  --border-color: #d9e7de;
+  --border-strong: #bfd5c7;
+  --glass-bg: rgba(255, 255, 255, 0.86);
+  --card-shadow: 0 2px 10px -2px rgba(15, 23, 42, 0.05), 0 4px 0 rgba(217, 231, 222, 0.65);
+  --ring-glow: rgba(16, 185, 129, 0.28);
 }
 
-/* Skin: Matrix Terminal */
-:root[data-skin='matrix-terminal'],
-:root.dark[data-skin='matrix-terminal'] {
-  --bg-primary: #030804;
-  --bg-secondary: #071209;
-  --bg-card: #0b1b0e;
-  --text-primary: #dcfce7;
-  --text-secondary: #86efac;
-  --text-muted: #4ade80;
-  --accent-primary: #22c55e;
-  --accent-secondary: #16a34a;
-  --coin-color: #facc15;
-  --gem-color: #2dd4bf;
+.dark,
+.dark[data-skin='classic-jungle'] {
+  --bg-primary: #0b1310;
+  --bg-secondary: #121f19;
+  --bg-card: #16261f;
+  --bg-elevated: #1c3027;
+  --text-primary: #f1f5f9;
+  --text-secondary: #cbd5e1;
+  --text-muted: #94a3b8;
+  --accent-primary: #10b981;
+  --accent-primary-hover: #34d399;
+  --accent-primary-shadow: #065f46;
+  --accent-secondary: #6ee7b7;
+  --accent-soft: rgba(16, 185, 129, 0.16);
+  --coin-color: #fbbf24;
+  --coin-shadow: #b45309;
+  --gem-color: #a78bfa;
+  --streak-fire: #fb923c;
+  --hp-color: #f87171;
+  --energy-color: #22d3ee;
+  --xp-color: #818cf8;
+  --success-color: #34d399;
+  --warning-color: #fbbf24;
+  --danger-color: #f87171;
+  --border-color: #233b30;
+  --border-strong: #2f5141;
+  --glass-bg: rgba(11, 19, 16, 0.86);
+  --card-shadow: 0 4px 16px -4px rgba(0, 0, 0, 0.45), 0 3px 0 rgba(16, 30, 23, 0.9);
+  --ring-glow: rgba(52, 211, 153, 0.3);
+}
+
+/* Skin 2: Sunset Saffron (Earned via Level 3 / 7-day Streak) */
+[data-skin='sunset-saffron'] {
+  --bg-primary: #fffaf5;
+  --bg-secondary: #ffefe0;
+  --bg-card: #ffffff;
+  --bg-elevated: #fff4ea;
+  --text-primary: #1e140e;
+  --text-secondary: #4a3326;
+  --text-muted: #7c6050;
+  --accent-primary: #f97316;
+  --accent-primary-hover: #ea580c;
+  --accent-primary-shadow: #c2410c;
+  --accent-secondary: #9a3412;
+  --accent-soft: rgba(249, 115, 22, 0.13);
+  --coin-color: #eab308;
+  --coin-shadow: #a16207;
+  --gem-color: #ec4899;
   --streak-fire: #ef4444;
-  --border-color: #14532d;
+  --border-color: #f4dac4;
+  --border-strong: #e8bfa0;
+  --glass-bg: rgba(255, 250, 245, 0.88);
+  --card-shadow: 0 2px 10px -2px rgba(124, 45, 18, 0.06), 0 4px 0 rgba(244, 218, 196, 0.7);
+  --ring-glow: rgba(249, 115, 22, 0.28);
+}
+
+.dark[data-skin='sunset-saffron'] {
+  --bg-primary: #150f0c;
+  --bg-secondary: #201611;
+  --bg-card: #261b15;
+  --bg-elevated: #31231b;
+  --text-primary: #fdf7f2;
+  --text-secondary: #e7d3c6;
+  --text-muted: #aa8e7e;
+  --accent-primary: #fb923c;
+  --accent-primary-hover: #fdba74;
+  --accent-primary-shadow: #c2410c;
+  --accent-secondary: #fed7aa;
+  --accent-soft: rgba(251, 146, 60, 0.16);
+  --coin-color: #facc15;
+  --coin-shadow: #a16207;
+  --gem-color: #f472b6;
+  --streak-fire: #f87171;
+  --border-color: #3d2b22;
+  --border-strong: #543b2e;
+  --glass-bg: rgba(21, 15, 12, 0.88);
+  --card-shadow: 0 4px 16px -4px rgba(0, 0, 0, 0.5), 0 3px 0 rgba(36, 24, 18, 0.9);
+  --ring-glow: rgba(251, 146, 60, 0.3);
+}
+
+/* Skin 3: Midnight Arcade (Earned via Weekly Boss Victory / Level 5) */
+[data-skin='midnight-arcade'] {
+  --bg-primary: #f5f7ff;
+  --bg-secondary: #e9edff;
+  --bg-card: #ffffff;
+  --bg-elevated: #eef1ff;
+  --text-primary: #0f1328;
+  --text-secondary: #313860;
+  --text-muted: #646c94;
+  --accent-primary: #6366f1;
+  --accent-primary-hover: #4f46e5;
+  --accent-primary-shadow: #3730a3;
+  --accent-secondary: #312e81;
+  --accent-soft: rgba(99, 102, 241, 0.13);
+  --coin-color: #f59e0b;
+  --coin-shadow: #b45309;
+  --gem-color: #06b6d4;
+  --streak-fire: #f43f5e;
+  --border-color: #d6dcf8;
+  --border-strong: #b9c3f0;
+  --glass-bg: rgba(245, 247, 255, 0.88);
+  --card-shadow: 0 2px 10px -2px rgba(49, 46, 129, 0.06), 0 4px 0 rgba(214, 220, 248, 0.75);
+  --ring-glow: rgba(99, 102, 241, 0.28);
+}
+
+.dark[data-skin='midnight-arcade'] {
+  --bg-primary: #090b16;
+  --bg-secondary: #101428;
+  --bg-card: #151a33;
+  --bg-elevated: #1c2242;
+  --text-primary: #f0f4ff;
+  --text-secondary: #c7d2fe;
+  --text-muted: #8b95c9;
+  --accent-primary: #818cf8;
+  --accent-primary-hover: #a5b4fc;
+  --accent-primary-shadow: #4338ca;
+  --accent-secondary: #c7d2fe;
+  --accent-soft: rgba(129, 140, 248, 0.18);
+  --coin-color: #fbbf24;
+  --coin-shadow: #b45309;
+  --gem-color: #22d3ee;
+  --streak-fire: #fb7185;
+  --border-color: #262e54;
+  --border-strong: #37437a;
+  --glass-bg: rgba(9, 11, 22, 0.88);
+  --card-shadow: 0 4px 18px -4px rgba(0, 0, 0, 0.55), 0 3px 0 rgba(22, 27, 56, 0.9);
+  --ring-glow: rgba(129, 140, 248, 0.35);
+}
+
+/* Skin 4: Royal Gold (Earned via Rep+ Patron / Level 7) */
+[data-skin='royal-gold'] {
+  --bg-primary: #fffdf5;
+  --bg-secondary: #fef6db;
+  --bg-card: #ffffff;
+  --bg-elevated: #fff9e6;
+  --text-primary: #1c1608;
+  --text-secondary: #4a3b18;
+  --text-muted: #7a683e;
+  --accent-primary: #d97706;
+  --accent-primary-hover: #b45309;
+  --accent-primary-shadow: #92400e;
+  --accent-secondary: #451a03;
+  --accent-soft: rgba(217, 119, 6, 0.13);
+  --coin-color: #f59e0b;
+  --coin-shadow: #92400e;
+  --gem-color: #10b981;
+  --streak-fire: #ea580c;
+  --border-color: #efe0b4;
+  --border-strong: #e2c87d;
+  --glass-bg: rgba(255, 253, 245, 0.88);
+  --card-shadow: 0 2px 10px -2px rgba(120, 53, 15, 0.07), 0 4px 0 rgba(239, 224, 180, 0.75);
+  --ring-glow: rgba(217, 119, 6, 0.28);
+}
+
+.dark[data-skin='royal-gold'] {
+  --bg-primary: #110f09;
+  --bg-secondary: #1b170e;
+  --bg-card: #221d12;
+  --bg-elevated: #2c2517;
+  --text-primary: #fefce8;
+  --text-secondary: #e8dbb3;
+  --text-muted: #a6976c;
+  --accent-primary: #fbbf24;
+  --accent-primary-hover: #fcd34d;
+  --accent-primary-shadow: #b45309;
+  --accent-secondary: #fde68a;
+  --accent-soft: rgba(251, 191, 36, 0.16);
+  --coin-color: #fcd34d;
+  --coin-shadow: #b45309;
+  --gem-color: #34d399;
+  --streak-fire: #fb923c;
+  --border-color: #3c321e;
+  --border-strong: #57482b;
+  --glass-bg: rgba(17, 15, 9, 0.88);
+  --card-shadow: 0 4px 18px -4px rgba(0, 0, 0, 0.55), 0 3px 0 rgba(38, 31, 18, 0.9);
+  --ring-glow: rgba(251, 191, 36, 0.34);
 }
