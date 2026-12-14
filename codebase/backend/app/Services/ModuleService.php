@@ -58,6 +58,7 @@ class ModuleService
         }
 
         return DB::transaction(function () use ($user, $slug, $unlockedVia, $unlockAll) {
+            $lockedUser = User::where('id', $user->id)->lockForUpdate()->firstOrFail();
             $configsBySlug = collect(config('planape.modules', []))->keyBy('slug');
             $targetModules = $unlockAll
                 ? Module::orderBy('stage')->get()
@@ -69,7 +70,7 @@ class ModuleService
             $newChests = [];
 
             foreach ($targetModules as $module) {
-                $existing = UserModule::where('user_id', $user->id)
+                $existing = UserModule::where('user_id', $lockedUser->id)
                     ->where('module_id', $module->id)
                     ->first();
 
@@ -78,7 +79,7 @@ class ModuleService
                 }
 
                 UserModule::create([
-                    'user_id' => $user->id,
+                    'user_id' => $lockedUser->id,
                     'module_id' => $module->id,
                     'unlocked_via' => $unlockedVia,
                     'unlocked_at' => now(),
@@ -93,11 +94,11 @@ class ModuleService
                     $bonusXp = (int) ($cfg['unlock_bonus_xp'] ?? 0);
 
                     if ($bonusCoins > 0) {
-                        $coinRes = $this->rpg->creditCoinsWithAutoRepay($user, $bonusCoins);
+                        $coinRes = $this->rpg->creditCoinsWithAutoRepay($lockedUser, $bonusCoins);
                         $totalBonusCoins += $coinRes['user_credited'];
                     }
                     if ($bonusXp > 0) {
-                        $xpRes = $this->rpg->awardXpAndUpdateLevel($user, $bonusXp);
+                        $xpRes = $this->rpg->awardXpAndUpdateLevel($lockedUser, $bonusXp);
                         $totalBonusXp += $bonusXp;
                         foreach ($xpRes['new_chests'] as $chest) {
                             $newChests[] = $chest;
@@ -107,7 +108,7 @@ class ModuleService
                     if ($module->stage >= 1) {
                         $chest = RewardChest::create([
                             'uuid' => (string) Str::uuid(),
-                            'user_id' => $user->id,
+                            'user_id' => $lockedUser->id,
                             'source' => "module_unlock:{$module->slug}",
                             'rarity' => $module->stage >= 4 ? 'rare' : 'common',
                             'reward_coins' => 15 + ($module->stage * 5),
@@ -118,16 +119,17 @@ class ModuleService
                 }
             }
 
-            if ($unlockedVia === 'direct' && $user->power_mode !== 'direct') {
-                $user->power_mode = 'direct';
-            } elseif ($unlockedVia === 'expedited' && $user->power_mode === 'normal') {
-                $user->power_mode = 'expedited';
+            if ($unlockedVia === 'direct' && $lockedUser->power_mode !== 'direct') {
+                $lockedUser->power_mode = 'direct';
+            } elseif ($unlockedVia === 'expedited' && $lockedUser->power_mode === 'normal') {
+                $lockedUser->power_mode = 'expedited';
             }
 
-            $user->save();
+            $lockedUser->save();
+            $user->refresh();
 
             return [
-                'modules' => $this->listForUser($user),
+                'modules' => $this->listForUser($lockedUser),
                 'newly_unlocked' => $newlyUnlocked,
                 'bonus_coins' => $totalBonusCoins,
                 'bonus_xp' => $totalBonusXp,

@@ -24,8 +24,11 @@ import {
 } from '@/components/today/taskUtils';
 import { getEffectiveTaskThreshold, MODULE_MAP } from '@/constants/modules';
 import { useSoundEffects } from '@/hooks/useSoundEffects';
+import { getSanctumToken } from '@/lib/api';
+import { safeRandomUuid } from '@/lib/crypto';
 import { db, saveTaskLocal, seedDayOneStarterTasksIfFresh, softDeleteTaskLocal } from '@/lib/db';
 import { getLocalIsoDate } from '@/lib/format';
+import { syncWithCloud } from '@/lib/sync';
 import { useProgressionStore } from '@/store/progressionStore';
 import { useRpgStore } from '@/store/rpgStore';
 import { useThemeStore } from '@/store/themeStore';
@@ -183,7 +186,7 @@ export function TodayPage() {
     const now = new Date().toISOString();
     const maxOrder = allTasks.reduce((max, t) => Math.max(max, t.sort_order ?? 0), 0);
     const newTask: TaskItem = {
-      uuid: crypto.randomUUID(),
+      uuid: safeRandomUuid(),
       title: draft.title,
       status: 'todo',
       priority: draft.priority,
@@ -208,6 +211,9 @@ export function TodayPage() {
         toast.success(`Scheduled for ${format(new Date(draft.due_at), 'd MMM')}`);
       }
     }
+    if (getSanctumToken()) {
+      void syncWithCloud();
+    }
   };
 
   const handleToggleDone = async (task: TaskItem, event: MouseEvent<HTMLButtonElement>) => {
@@ -223,6 +229,9 @@ export function TodayPage() {
         status: 'todo',
         completed_at: null,
       });
+      if (getSanctumToken()) {
+        void syncWithCloud();
+      }
       return;
     }
 
@@ -259,15 +268,24 @@ export function TodayPage() {
         coins: actionRes.coinsAwarded,
       });
     }
+    if (getSanctumToken()) {
+      void syncWithCloud();
+    }
   };
 
   const handleDeleteTask = async (uuid: string) => {
     await softDeleteTaskLocal(uuid);
     toast('Task removed');
+    if (getSanctumToken()) {
+      void syncWithCloud();
+    }
   };
 
   const handleUpdateTask = async (updated: TaskItem) => {
     await saveTaskLocal(updated);
+    if (getSanctumToken()) {
+      void syncWithCloud();
+    }
   };
 
   const handleToggleTopFocus = async (task: TaskItem) => {
@@ -280,6 +298,9 @@ export function TodayPage() {
       ...task,
       is_top_focus: nextVal,
     });
+    if (getSanctumToken()) {
+      void syncWithCloud();
+    }
   };
 
   const handleToggleSubtask = async (task: TaskItem, subtaskId: string) => {
@@ -294,6 +315,9 @@ export function TodayPage() {
       ...task,
       subtasks: nextSubtasks,
     });
+    if (getSanctumToken()) {
+      void syncWithCloud();
+    }
   };
 
   const handleReorder = (nextOrder: TaskItem[]) => {
@@ -314,6 +338,9 @@ export function TodayPage() {
     setDragOrderIds(null);
     if (updates.length > 0) {
       await Promise.all(updates);
+      if (getSanctumToken()) {
+        void syncWithCloud();
+      }
     }
   };
 

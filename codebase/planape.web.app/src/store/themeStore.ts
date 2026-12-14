@@ -28,6 +28,7 @@ interface ThemeState {
   unlockCosmetics: (payload: { skins?: SkinId[]; outfits?: OutfitId[] }) => void;
   hydrateFromSettings: (settings: Partial<UserSettings>) => void;
   applyThemeToDom: () => void;
+  resetToDefaults: () => void;
 }
 
 let mediaListenerBound = false;
@@ -132,6 +133,19 @@ export const useThemeStore = create<ThemeState>()(
             }
           });
         }
+      },
+
+      resetToDefaults: () => {
+        set({
+          colorMode: 'system',
+          activeSkin: 'classic-jungle',
+          activeOutfit: 'starter',
+          unlockedSkins: ['classic-jungle'],
+          unlockedOutfits: ['starter'],
+          soundEnabled: true,
+          hapticsEnabled: true,
+        });
+        get().applyThemeToDom();
       },
     }),
     {

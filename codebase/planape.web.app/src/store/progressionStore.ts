@@ -67,6 +67,8 @@ interface ProgressionState {
   dismissBackupPrompt: () => void;
   hydrateModules: (list: UserModuleState[]) => void;
   hydrateSettings: (settings: Partial<UserSettings>) => void;
+  reconcileCountsFromData: (completedTasks: number, totalActions: number) => void;
+  resetToDefaults: () => void;
 }
 
 export const useProgressionStore = create<ProgressionState>()(
@@ -296,6 +298,25 @@ export const useProgressionStore = create<ProgressionState>()(
           todayPowerUp: settings.today_power_up ?? state.todayPowerUp,
           powerUpHidden: settings.power_up_hidden ?? state.powerUpHidden,
         })),
+
+      reconcileCountsFromData: (completedTasks, totalActions) =>
+        set((state) => ({
+          completedTasksCount: Math.max(state.completedTasksCount, completedTasks),
+          totalActionsCount: Math.max(state.totalActionsCount, totalActions),
+        })),
+
+      resetToDefaults: () =>
+        set({
+          modules: createInitialModules(),
+          powerMode: 'normal',
+          completedTasksCount: 0,
+          totalActionsCount: 0,
+          firstOpenedDate: getLocalIsoDate(),
+          todayPowerUp: false,
+          powerUpHidden: false,
+          dismissedSmartIntents: [],
+          backupPromptDismissed: false,
+        }),
     }),
     {
       name: 'planape-progression-v2',

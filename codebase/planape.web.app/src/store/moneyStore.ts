@@ -13,6 +13,7 @@ interface MoneyState {
   setCurrency: (currency: CurrencyCode) => void;
   setMonthlySpendLimitPaise: (paise: number) => void;
   hydrateFromSettings: (settings: Partial<UserSettings>) => void;
+  resetToDefaults: () => void;
 }
 
 export const useMoneyStore = create<MoneyState>()(
@@ -37,6 +38,13 @@ export const useMoneyStore = create<MoneyState>()(
           monthlySpendLimitPaise:
             settings.monthly_spend_limit_paise ?? state.monthlySpendLimitPaise,
         })),
+      resetToDefaults: () =>
+        set({
+          moneyTier: 1,
+          privacyBlur: false,
+          currency: 'INR',
+          monthlySpendLimitPaise: 2_000_000,
+        }),
     }),
     {
       name: 'planape-money-v2',

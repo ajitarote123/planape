@@ -8,9 +8,11 @@ use App\Services\AnonymousKeyService;
 use App\Services\ModuleService;
 use App\Services\RpgService;
 use App\Services\UserBootstrapService;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use InvalidArgumentException;
 
@@ -38,7 +40,9 @@ class AnonymousAuthController extends Controller
             return response()->json(['message' => $e->getMessage()], 422);
         }
 
-        if (! empty($validated['uuid']) && User::where('uuid', $validated['uuid'])->exists()) {
+        $clientUuid = ! empty($validated['uuid']) ? Str::lower((string) $validated['uuid']) : (string) Str::uuid();
+
+        if (! empty($validated['uuid']) && User::where('uuid', $clientUuid)->exists()) {
             return response()->json([
                 'message' => 'An account with this UUID already exists. Use challenge-verify restore instead.',
             ], 409);
@@ -50,22 +54,34 @@ class AnonymousAuthController extends Controller
             ], 409);
         }
 
-        $handle = $this->bootstrap->generateUniqueHandle($validated['name'] ?? null);
+        $timezone = $this->bootstrap->normalizeTimezone($validated['timezone'] ?? null);
 
-        $user = User::create([
-            'uuid' => $validated['uuid'] ?? (string) Str::uuid(),
-            'anonymous_public_key' => $normalizedKey,
-            'auth_source' => 'anonymous',
-            'handle' => $handle,
-            'name' => trim((string) ($validated['name'] ?? '')) ?: 'PlanApe Explorer',
-            'timezone' => $validated['timezone'] ?? 'Asia/Kolkata',
-            'power_mode' => 'normal',
-            'freezes_available' => (int) config('planape.rpg.default_freezes', 1),
-        ]);
+        try {
+            $user = DB::transaction(function () use ($validated, $clientUuid, $normalizedKey, $timezone) {
+                $handle = $this->bootstrap->generateUniqueHandle($validated['name'] ?? null);
 
-        $this->bootstrap->ensureDefaults($user);
-        $this->rpg->ensureDailyQuests($user);
-        $this->rpg->ensureActiveWeeklyBoss($user);
+                $created = User::create([
+                    'uuid' => $clientUuid,
+                    'anonymous_public_key' => $normalizedKey,
+                    'auth_source' => 'anonymous',
+                    'handle' => $handle,
+                    'name' => trim((string) ($validated['name'] ?? '')) ?: 'PlanApe Explorer',
+                    'timezone' => $timezone,
+                    'power_mode' => 'normal',
+                    'freezes_available' => (int) config('planape.rpg.default_freezes', 1),
+                ]);
+
+                $this->bootstrap->ensureDefaults($created);
+                $this->rpg->ensureDailyQuests($created);
+                $this->rpg->ensureActiveWeeklyBoss($created);
+
+                return $created;
+            });
+        } catch (UniqueConstraintViolationException) {
+            return response()->json([
+                'message' => 'An account with this identity already exists. Use challenge-verify restore instead.',
+            ], 409);
+        }
 
         $user->load('settings');
         $token = $user->createToken('planape-anon')->plainTextToken;
@@ -75,6 +91,7 @@ class AnonymousAuthController extends Controller
             'user' => $user->toApiArray(),
             'settings' => $user->settings->toApiArray(),
             'modules' => $this->modules->listForUser($user),
+            'rpg' => $this->rpg->buildRpgSnapshot($user)['rpg'],
         ], 201);
     }
 
@@ -125,7 +142,11 @@ class AnonymousAuthController extends Controller
             return response()->json(['message' => 'Challenge expired or invalid.'], 401);
         }
 
-        $user = $this->resolveAnonymousUser($validated) ?? User::find($cached['user_id']);
+        $hasIdentifier = ! empty($validated['uuid']) || ! empty($validated['handle']) || ! empty($validated['public_key']);
+        $user = $hasIdentifier
+            ? $this->resolveAnonymousUser($validated)
+            : User::find($cached['user_id']);
+
         if (! $user || (int) $cached['user_id'] !== (int) $user->id || ! $user->anonymous_public_key) {
             return response()->json(['message' => 'Anonymous identity mismatch.'], 401);
         }
@@ -134,8 +155,10 @@ class AnonymousAuthController extends Controller
             return response()->json(['message' => 'Invalid cryptographic signature.'], 401);
         }
 
-        // Single-use challenge consumption after verified signature
-        Cache::forget($cacheKey);
+        // Single-use atomic challenge consumption after verified signature
+        if (! Cache::forget($cacheKey)) {
+            return response()->json(['message' => 'Challenge expired or already used.'], 401);
+        }
 
         $this->bootstrap->ensureDefaults($user);
         $this->rpg->ensureDailyQuests($user);
@@ -149,17 +172,18 @@ class AnonymousAuthController extends Controller
             'user' => $user->toApiArray(),
             'settings' => $user->settings->toApiArray(),
             'modules' => $this->modules->listForUser($user),
+            'rpg' => $this->rpg->buildRpgSnapshot($user)['rpg'],
         ]);
     }
 
     private function resolveAnonymousUser(array $input): ?User
     {
         if (! empty($input['uuid'])) {
-            return User::where('uuid', $input['uuid'])->first();
+            return User::where('uuid', Str::lower((string) $input['uuid']))->first();
         }
 
         if (! empty($input['handle'])) {
-            $cleanHandle = ltrim(trim((string) $input['handle']), '@');
+            $cleanHandle = Str::lower(ltrim(trim((string) $input['handle']), '@'));
             return User::where('handle', $cleanHandle)->first();
         }
 

@@ -26,7 +26,7 @@ class CommunityController extends Controller
 
     public function publicProfile(Request $request, string $handle): JsonResponse
     {
-        $cleanHandle = ltrim(trim($handle), '@');
+        $cleanHandle = Str::lower(ltrim(trim($handle), '@'));
         $target = User::with('settings')->where('handle', $cleanHandle)->first();
 
         $viewer = null;
@@ -85,7 +85,11 @@ class CommunityController extends Controller
     public function follow(Request $request, string $handle): JsonResponse
     {
         $user = $request->user();
-        $target = User::where('handle', ltrim(trim($handle), '@'))->firstOrFail();
+        $cleanHandle = Str::lower(ltrim(trim($handle), '@'));
+        $target = User::where('handle', $cleanHandle)->first();
+        if (! $target) {
+            return response()->json(['message' => 'Member not found.'], 404);
+        }
 
         if ($target->id === $user->id) {
             return response()->json(['message' => 'You cannot follow yourself.'], 422);
@@ -105,7 +109,11 @@ class CommunityController extends Controller
     public function unfollow(Request $request, string $handle): JsonResponse
     {
         $user = $request->user();
-        $target = User::where('handle', ltrim(trim($handle), '@'))->firstOrFail();
+        $cleanHandle = Str::lower(ltrim(trim($handle), '@'));
+        $target = User::where('handle', $cleanHandle)->first();
+        if (! $target) {
+            return response()->json(['message' => 'Member not found.'], 404);
+        }
 
         Follow::where('follower_id', $user->id)
             ->where('following_id', $target->id)
@@ -122,8 +130,12 @@ class CommunityController extends Controller
         $user = $request->user();
         $followingIds = Follow::where('follower_id', $user->id)->pluck('following_id')->all();
 
-        $actorIds = array_values(array_unique(array_merge([$user->id], $followingIds)));
-        if (empty($followingIds)) {
+        $publicFollowingIds = empty($followingIds)
+            ? []
+            : User::whereIn('id', $followingIds)->where('is_public_profile', true)->pluck('id')->all();
+
+        $actorIds = array_values(array_unique(array_merge([$user->id], $publicFollowingIds)));
+        if (empty($publicFollowingIds)) {
             $discoverIds = User::where('is_public_profile', true)
                 ->orderByDesc('xp')
                 ->limit(10)
@@ -151,7 +163,7 @@ class CommunityController extends Controller
                 'actor' => $this->formatActor($ub->user),
                 'title' => "Earned \"{$ub->badge->name}\" badge",
                 'meta' => ['badge' => $ub->badge->toApiArray()],
-                'occurred_at' => $ub->earned_at->toIso8601String(),
+                'occurred_at' => ($ub->earned_at ?? $ub->created_at ?? now())->toIso8601String(),
             ]);
         }
 
@@ -177,7 +189,7 @@ class CommunityController extends Controller
                     'is_coop' => (bool) $bp->boss->is_coop,
                     'damage_dealt' => $bp->damage_dealt,
                 ],
-                'occurred_at' => $bp->boss->defeated_at->toIso8601String(),
+                'occurred_at' => ($bp->boss->defeated_at ?? now())->toIso8601String(),
             ]);
         }
 
@@ -202,7 +214,7 @@ class CommunityController extends Controller
                     'rep_awarded' => $don->rep_awarded,
                     'recipient_handle' => $don->recipient->handle,
                 ],
-                'occurred_at' => $don->created_at->toIso8601String(),
+                'occurred_at' => ($don->created_at ?? now())->toIso8601String(),
             ]);
         }
 
@@ -215,7 +227,8 @@ class CommunityController extends Controller
 
     public function listBorrowRequests(Request $request): JsonResponse
     {
-        $status = $request->query('status', 'open');
+        $rawStatus = (string) $request->query('status', 'open');
+        $status = in_array($rawStatus, ['open', 'funded', 'cancelled', 'all'], true) ? $rawStatus : 'open';
 
         $query = BorrowRequest::with('borrower.settings')->orderByDesc('created_at');
         if ($status !== 'all') {
@@ -237,31 +250,35 @@ class CommunityController extends Controller
             'reason' => ['required', 'string', 'min:3', 'max:160'],
         ]);
 
-        if (! $this->passesStarterGate($user)) {
-            return response()->json([
-                'message' => 'Complete at least 2 actions or reach Level 2 before creating a borrow request.',
-            ], 422);
+        try {
+            $borrowRequest = DB::transaction(function () use ($user, $validated) {
+                $lockedUser = User::where('id', $user->id)->lockForUpdate()->firstOrFail();
+
+                if (! $this->passesStarterGate($lockedUser)) {
+                    throw new \DomainException('Complete at least 2 actions or reach Level 2 before creating a borrow request.');
+                }
+
+                $maxOpen = (int) config('planape.social.max_open_borrow_requests', 1);
+                $openCount = BorrowRequest::where('borrower_id', $lockedUser->id)
+                    ->where('status', 'open')
+                    ->count();
+
+                if ($openCount >= $maxOpen) {
+                    throw new \DomainException('You already have an open borrow request.');
+                }
+
+                return BorrowRequest::create([
+                    'uuid' => (string) Str::uuid(),
+                    'borrower_id' => $lockedUser->id,
+                    'amount_coins' => (int) $validated['amount_coins'],
+                    'funded_coins' => 0,
+                    'reason' => trim($validated['reason']),
+                    'status' => 'open',
+                ]);
+            });
+        } catch (\DomainException $e) {
+            return response()->json(['message' => $e->getMessage()], 422);
         }
-
-        $maxOpen = (int) config('planape.social.max_open_borrow_requests', 1);
-        $openCount = BorrowRequest::where('borrower_id', $user->id)
-            ->where('status', 'open')
-            ->count();
-
-        if ($openCount >= $maxOpen) {
-            return response()->json([
-                'message' => 'You already have an open borrow request.',
-            ], 422);
-        }
-
-        $borrowRequest = BorrowRequest::create([
-            'uuid' => (string) Str::uuid(),
-            'borrower_id' => $user->id,
-            'amount_coins' => (int) $validated['amount_coins'],
-            'funded_coins' => 0,
-            'reason' => trim($validated['reason']),
-            'status' => 'open',
-        ]);
 
         $borrowRequest->load('borrower.settings');
 
@@ -273,18 +290,35 @@ class CommunityController extends Controller
     public function cancelBorrowRequest(Request $request, string $uuid): JsonResponse
     {
         $user = $request->user();
-        $borrowRequest = BorrowRequest::where('uuid', $uuid)
-            ->where('borrower_id', $user->id)
-            ->firstOrFail();
 
-        if ($borrowRequest->status !== 'open') {
-            return response()->json([
-                'message' => 'Only open borrow requests can be cancelled.',
-            ], 422);
+        try {
+            $borrowRequest = DB::transaction(function () use ($user, $uuid) {
+                $locked = BorrowRequest::where('uuid', Str::lower($uuid))
+                    ->where('borrower_id', $user->id)
+                    ->lockForUpdate()
+                    ->first();
+
+                if (! $locked) {
+                    return null;
+                }
+
+                if ($locked->status !== 'open') {
+                    throw new \DomainException('Only open borrow requests can be cancelled.');
+                }
+
+                $locked->status = 'cancelled';
+                $locked->save();
+
+                return $locked;
+            });
+        } catch (\DomainException $e) {
+            return response()->json(['message' => $e->getMessage()], 422);
         }
 
-        $borrowRequest->status = 'cancelled';
-        $borrowRequest->save();
+        if (! $borrowRequest) {
+            return response()->json(['message' => 'Borrow request not found.'], 404);
+        }
+
         $borrowRequest->load('borrower.settings');
 
         return response()->json([
@@ -302,7 +336,10 @@ class CommunityController extends Controller
 
         try {
             $result = DB::transaction(function () use ($lender, $uuid, $validated) {
-                $lockedRequest = BorrowRequest::where('uuid', $uuid)->lockForUpdate()->firstOrFail();
+                $lockedRequest = BorrowRequest::where('uuid', Str::lower($uuid))->lockForUpdate()->first();
+                if (! $lockedRequest) {
+                    return null;
+                }
 
                 if ($lockedRequest->status !== 'open') {
                     throw new \DomainException('This borrow request is no longer open.');
@@ -322,8 +359,9 @@ class CommunityController extends Controller
                     throw new \DomainException("Amount exceeds remaining {$remaining} coins needed.");
                 }
 
-                $lockedLender = User::where('id', $lender->id)->lockForUpdate()->firstOrFail();
-                $lockedBorrower = User::where('id', $lockedRequest->borrower_id)->lockForUpdate()->firstOrFail();
+                $lockedUsers = $this->lockUsersOrdered([$lender->id, $lockedRequest->borrower_id]);
+                $lockedLender = $lockedUsers[$lender->id];
+                $lockedBorrower = $lockedUsers[$lockedRequest->borrower_id];
 
                 if ($lockedLender->coins < $amount) {
                     throw new \DomainException('Insufficient coins to fund this request.');
@@ -364,6 +402,10 @@ class CommunityController extends Controller
             return response()->json(['message' => $e->getMessage()], 422);
         }
 
+        if ($result === null) {
+            return response()->json(['message' => 'Borrow request not found.'], 404);
+        }
+
         return response()->json($result);
     }
 
@@ -377,17 +419,22 @@ class CommunityController extends Controller
 
         try {
             $result = DB::transaction(function () use ($borrower, $uuid, $validated) {
-                $loan = CoinLoan::where('uuid', $uuid)
+                $loan = CoinLoan::where('uuid', Str::lower($uuid))
                     ->where('borrower_id', $borrower->id)
                     ->lockForUpdate()
-                    ->firstOrFail();
+                    ->first();
+
+                if (! $loan) {
+                    return null;
+                }
 
                 if ($loan->status !== 'active') {
                     throw new \DomainException('This loan has already been repaid.');
                 }
 
-                $lockedBorrower = User::where('id', $borrower->id)->lockForUpdate()->firstOrFail();
-                $lockedLender = User::where('id', $loan->lender_id)->lockForUpdate()->firstOrFail();
+                $lockedUsers = $this->lockUsersOrdered([$borrower->id, $loan->lender_id]);
+                $lockedBorrower = $lockedUsers[$borrower->id];
+                $lockedLender = $lockedUsers[$loan->lender_id];
 
                 $remaining = $loan->remainingDebt();
                 $pay = isset($validated['amount_coins'])
@@ -430,6 +477,10 @@ class CommunityController extends Controller
             });
         } catch (\DomainException $e) {
             return response()->json(['message' => $e->getMessage()], 422);
+        }
+
+        if ($result === null) {
+            return response()->json(['message' => 'Loan not found.'], 404);
         }
 
         return response()->json($result);
@@ -492,8 +543,11 @@ class CommunityController extends Controller
         ]);
 
         $donor = $request->user();
-        $cleanHandle = ltrim(trim($validated['recipient_handle']), '@');
-        $recipient = User::where('handle', $cleanHandle)->firstOrFail();
+        $cleanHandle = Str::lower(ltrim(trim($validated['recipient_handle']), '@'));
+        $recipient = User::where('handle', $cleanHandle)->first();
+        if (! $recipient) {
+            return response()->json(['message' => 'Recipient member not found.'], 404);
+        }
 
         if ($recipient->id === $donor->id) {
             return response()->json(['message' => 'You cannot donate coins to yourself.'], 422);
@@ -507,8 +561,9 @@ class CommunityController extends Controller
 
         try {
             $result = DB::transaction(function () use ($donor, $recipient, $validated, $maxDailyCoins) {
-                $lockedDonor = User::where('id', $donor->id)->lockForUpdate()->firstOrFail();
-                $lockedRecipient = User::where('id', $recipient->id)->lockForUpdate()->firstOrFail();
+                $lockedUsers = $this->lockUsersOrdered([$donor->id, $recipient->id]);
+                $lockedDonor = $lockedUsers[$donor->id];
+                $lockedRecipient = $lockedUsers[$recipient->id];
 
                 $amount = (int) $validated['amount_coins'];
 
@@ -557,13 +612,14 @@ class CommunityController extends Controller
                 $lockedRecipient->coins += $amount;
                 $lockedRecipient->save();
 
+                $note = isset($validated['note']) ? trim($validated['note']) : '';
                 $donation = CoinDonation::create([
                     'uuid' => (string) Str::uuid(),
                     'donor_id' => $lockedDonor->id,
                     'recipient_id' => $lockedRecipient->id,
                     'amount_coins' => $amount,
                     'rep_awarded' => $repAwarded,
-                    'note' => isset($validated['note']) ? trim($validated['note']) : null,
+                    'note' => $note !== '' ? $note : null,
                 ]);
 
                 $eval = $this->badges->evaluate($lockedDonor);
@@ -582,6 +638,24 @@ class CommunityController extends Controller
         }
 
         return response()->json($result, 201);
+    }
+
+    /**
+     * Lock multiple user rows in ascending ID order to avoid InnoDB deadlocks.
+     *
+     * @param  array<int, int>  $userIds
+     * @return \Illuminate\Support\Collection<int, User>
+     */
+    private function lockUsersOrdered(array $userIds)
+    {
+        $uniqueIds = array_values(array_unique(array_map('intval', $userIds)));
+        sort($uniqueIds);
+
+        return User::whereIn('id', $uniqueIds)
+            ->orderBy('id')
+            ->lockForUpdate()
+            ->get()
+            ->keyBy('id');
     }
 
     private function passesStarterGate(User $user): bool

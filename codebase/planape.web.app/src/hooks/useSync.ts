@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { getSanctumToken } from '@/lib/api';
 import { getPendingSyncCount, seedDayOneStarterTasksIfFresh } from '@/lib/db';
 import { syncWithCloud, type SyncResult } from '@/lib/sync';
+import { useAuthStore } from '@/store/authStore';
 
 export function useAutoSync(): void {
   useEffect(() => {
@@ -35,6 +36,7 @@ export function useAutoSync(): void {
 }
 
 export function useSyncStatus() {
+  const isCloudBacked = useAuthStore((s) => s.isCloudBacked);
   const [isSyncing, setIsSyncing] = useState(false);
   const [lastResult, setLastResult] = useState<SyncResult | null>(null);
   const [pendingCount, setPendingCount] = useState(0);
@@ -73,6 +75,6 @@ export function useSyncStatus() {
     pendingCount,
     syncNow,
     refreshPending,
-    isCloudConnected: Boolean(getSanctumToken()),
+    isCloudConnected: isCloudBacked,
   };
 }

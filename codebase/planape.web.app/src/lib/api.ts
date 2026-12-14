@@ -24,7 +24,8 @@ import type {
   WeeklyBoss,
 } from '@/types';
 import { getStoredKeyBundle, signChallengeWithPrivateKey } from './crypto';
-import { firebaseAuth } from './firebase';
+import { firebaseAuth, waitForFirebaseAuthReady } from './firebase';
+import { getSafeTimezone } from './format';
 
 const TOKEN_STORAGE_KEY = 'planape-sanctum-token-v2';
 const AUTH_META_STORAGE_KEY = 'planape-auth-meta-v2';
@@ -102,48 +103,174 @@ apiClient.interceptors.request.use((config: InternalAxiosRequestConfig) => {
 });
 
 let refreshPromise: Promise<string | null> | null = null;
+let onAuthExpiredCallback: (() => void) | null = null;
+
+export function registerOnAuthExpired(handler: () => void): void {
+  onAuthExpiredCallback = handler;
+}
+
+function unwrapApiErrorMessage(error: AxiosError): string | null {
+  if (!error.response) {
+    if (error.code === 'ECONNABORTED') {
+      return 'Request timed out while contacting PlanApe server. Your data stays safe locally.';
+    }
+    return 'Unable to reach PlanApe server right now. Your data stays safe locally.';
+  }
+
+  const data = error.response.data as
+    | {
+        message?: unknown;
+        error?: unknown;
+        errors?: Record<string, unknown>;
+      }
+    | string
+    | undefined;
+
+  if (typeof data === 'string' && data.trim().length > 0) {
+    if (data.trim().startsWith('<')) {
+      return `Server returned HTTP ${error.response.status}. Check that the API server is running properly.`;
+    }
+    return data.trim();
+  }
+
+  if (data && typeof data === 'object') {
+    if (data.errors && typeof data.errors === 'object') {
+      for (const value of Object.values(data.errors)) {
+        if (Array.isArray(value)) {
+          const first = value.find((item) => typeof item === 'string' && item.trim().length > 0);
+          if (typeof first === 'string') return first;
+        } else if (typeof value === 'string' && value.trim().length > 0) {
+          return value;
+        }
+      }
+    }
+
+    const rawMsg =
+      typeof data.message === 'string' && data.message.trim().length > 0
+        ? data.message
+        : typeof data.error === 'string' && data.error.trim().length > 0
+          ? data.error
+          : null;
+
+    if (rawMsg) {
+      if (
+        error.response.status >= 500 &&
+        /SQLSTATE|PDOException|QueryException|No such table|no column named/i.test(rawMsg)
+      ) {
+        console.error('PlanApe API database/server error:', rawMsg);
+        return 'Backup server database error occurred. Please check backend migrations/health or try again.';
+      }
+      return rawMsg;
+    }
+  }
+
+  return null;
+}
+
+function isPermanentAuthFailure(err: unknown): boolean {
+  if (!axios.isAxiosError(err)) return false;
+  const status = err.response?.status;
+  return status === 401 || status === 404;
+}
 
 async function attemptTokenRefresh(): Promise<string | null> {
   const meta = getStoredAuthMeta();
 
+  await waitForFirebaseAuthReady();
   if (firebaseAuth.currentUser) {
-    const freshIdToken = await firebaseAuth.currentUser.getIdToken(true);
-    const response = await axios.post<{ token: string }>(
-      `${getApiBaseUrl()}/auth/firebase`,
-      { id_token: freshIdToken },
-      { headers: { Accept: 'application/json', 'Content-Type': 'application/json' } },
-    );
-    const token = response.data?.token ?? null;
-    if (token) setSanctumToken(token);
-    return token;
+    try {
+      const freshIdToken = await firebaseAuth.currentUser.getIdToken(true);
+      const response = await axios.post<{ token: string }>(
+        `${getApiBaseUrl()}/auth/firebase`,
+        { id_token: freshIdToken, timezone: getSafeTimezone() },
+        { headers: { Accept: 'application/json', 'Content-Type': 'application/json' } },
+      );
+      const token = response.data?.token ?? null;
+      if (token) setSanctumToken(token);
+      return token;
+    } catch (err) {
+      if (isPermanentAuthFailure(err)) {
+        setSanctumToken(null);
+        setStoredAuthMeta(null);
+        onAuthExpiredCallback?.();
+      }
+      return null;
+    }
   }
 
-  if (meta?.auth_source === 'anonymous') {
-    const bundle = getStoredKeyBundle();
-    if (!bundle) return null;
+  const bundle = getStoredKeyBundle();
+  if ((meta?.auth_source === 'anonymous' || (!meta && bundle)) && bundle) {
+    try {
+      let challengeData:
+        | { challenge: string; uuid?: string; handle?: string }
+        | undefined;
 
-    const challengeRes = await axios.post<{ challenge: string }>(
-      `${getApiBaseUrl()}/auth/anonymous/challenge`,
-      { uuid: meta.uuid || bundle.userUuid, handle: meta.handle },
-      { headers: { Accept: 'application/json', 'Content-Type': 'application/json' } },
-    );
-    const challenge = challengeRes.data?.challenge;
-    if (!challenge) return null;
+      try {
+        const challengeRes = await axios.post<{
+          challenge: string;
+          uuid?: string;
+          handle?: string;
+        }>(
+          `${getApiBaseUrl()}/auth/anonymous/challenge`,
+          { uuid: meta?.uuid || bundle.userUuid, handle: meta?.handle },
+          { headers: { Accept: 'application/json', 'Content-Type': 'application/json' } },
+        );
+        challengeData = challengeRes.data;
+      } catch (firstErr) {
+        if (axios.isAxiosError(firstErr) && firstErr.response?.status === 404 && bundle.ecdsaPublicPem) {
+          const fallbackRes = await axios.post<{
+            challenge: string;
+            uuid?: string;
+            handle?: string;
+          }>(
+            `${getApiBaseUrl()}/auth/anonymous/challenge`,
+            { public_key: bundle.ecdsaPublicPem },
+            { headers: { Accept: 'application/json', 'Content-Type': 'application/json' } },
+          );
+          challengeData = fallbackRes.data;
+        } else {
+          throw firstErr;
+        }
+      }
 
-    const signature = await signChallengeWithPrivateKey(challenge, bundle.ecdsaPrivateJwk);
-    const verifyRes = await axios.post<{ token: string }>(
-      `${getApiBaseUrl()}/auth/anonymous/verify`,
-      {
-        uuid: meta.uuid || bundle.userUuid,
-        handle: meta.handle,
-        challenge,
-        signature,
-      },
-      { headers: { Accept: 'application/json', 'Content-Type': 'application/json' } },
-    );
-    const token = verifyRes.data?.token ?? null;
-    if (token) setSanctumToken(token);
-    return token;
+      const challenge = challengeData?.challenge;
+      if (!challenge) return null;
+
+      const signature = await signChallengeWithPrivateKey(challenge, bundle.ecdsaPrivateJwk);
+      const verifyRes = await axios.post<{
+        token: string;
+        user?: { uuid: string; handle: string };
+      }>(
+        `${getApiBaseUrl()}/auth/anonymous/verify`,
+        {
+          uuid: challengeData?.uuid || meta?.uuid || bundle.userUuid,
+          handle: challengeData?.handle || meta?.handle,
+          challenge,
+          signature,
+        },
+        { headers: { Accept: 'application/json', 'Content-Type': 'application/json' } },
+      );
+
+      const token = verifyRes.data?.token ?? null;
+      if (token) {
+        setSanctumToken(token);
+        if (verifyRes.data?.user) {
+          setStoredAuthMeta({
+            auth_source: 'anonymous',
+            uuid: verifyRes.data.user.uuid,
+            handle: verifyRes.data.user.handle,
+          });
+        }
+      }
+      return token;
+    } catch (err) {
+      if (isPermanentAuthFailure(err)) {
+        setSanctumToken(null);
+        setStoredAuthMeta(null);
+        onAuthExpiredCallback?.();
+      }
+      return null;
+    }
   }
 
   return null;
@@ -171,9 +298,9 @@ apiClient.interceptors.response.use(
         // Refresh failed; caller handles unauthenticated state
       }
     }
-    const serverMessage = (error.response?.data as { message?: string } | undefined)?.message;
-    if (serverMessage && typeof serverMessage === 'string') {
-      error.message = serverMessage;
+    const unwrapped = unwrapApiErrorMessage(error);
+    if (unwrapped) {
+      error.message = unwrapped;
     }
     return Promise.reject(error);
   },
@@ -215,6 +342,7 @@ export interface SyncBatchTaskWire {
   recurrence_rule: string | null;
   sort_order: number;
   completed_at: string | null;
+  created_at?: string;
   updated_at: string;
   deleted_at: string | null;
 }
@@ -226,6 +354,7 @@ export interface SyncBatchHabitWire {
   current_streak: number;
   longest_streak: number;
   archived_at: string | null;
+  created_at?: string;
   updated_at: string;
   deleted_at: string | null;
 }
@@ -245,6 +374,7 @@ export interface SyncBatchTransactionWire {
   encryption_iv: string;
   type: 'income' | 'expense';
   transacted_at: string;
+  created_at?: string;
   updated_at: string;
   deleted_at: string | null;
 }
@@ -255,6 +385,7 @@ export interface SyncBatchBudgetWire {
   encryption_iv: string;
   month_year: string;
   alert_80_sent_at: string | null;
+  created_at?: string;
   updated_at: string;
   deleted_at: string | null;
 }
@@ -263,6 +394,7 @@ export interface SyncBatchSavingsJarWire {
   uuid: string;
   ciphertext: string;
   encryption_iv: string;
+  created_at?: string;
   updated_at: string;
   deleted_at: string | null;
 }
@@ -293,6 +425,10 @@ export interface SyncBatchResponse {
   settings?: UserSettings;
   modules?: UserModuleState[];
   rpg?: Partial<RpgStats>;
+  daily_quests?: DailyQuest[];
+  active_boss?: WeeklyBoss | null;
+  unopened_chests?: RewardChest[];
+  badges?: BadgeItem[];
   sync_summary?: Record<string, unknown>;
   new_chests?: RewardChest[];
   new_badges?: BadgeItem[];
@@ -337,7 +473,10 @@ export const authApi = {
     return data;
   },
 
-  async loginWithFirebase(payload: { id_token: string }): Promise<AuthSessionResponse> {
+  async loginWithFirebase(payload: {
+    id_token: string;
+    timezone?: string;
+  }): Promise<AuthSessionResponse> {
     const { data } = await apiClient.post<AuthSessionResponse>('/auth/firebase', payload);
     return data;
   },
@@ -410,6 +549,9 @@ export const modulesApi = {
     bonus_coins: number;
     bonus_xp: number;
     new_chests: RewardChest[];
+    new_badges?: BadgeItem[];
+    user?: UserProfile;
+    settings?: UserSettings;
   }> {
     const { data } = await apiClient.post('/modules/unlock', payload);
     return data;
@@ -452,6 +594,7 @@ export const rpgApi = {
     coins_auto_repaid?: number;
     rpg: RpgStats;
     new_chests?: RewardChest[];
+    new_badges?: BadgeItem[];
   }> {
     const { data } = await apiClient.post(`/rpg/quests/${encodeURIComponent(uuid)}/claim`);
     return data;
@@ -460,6 +603,7 @@ export const rpgApi = {
   async openChest(uuid: string): Promise<{
     chest: RewardChest;
     coins_awarded: number;
+    coins_auto_repaid?: number;
     xp_awarded: number;
     unlocked_skin: SkinId | null;
     unlocked_outfit: OutfitId | null;
@@ -550,7 +694,7 @@ export const communityApi = {
   async repayLoan(
     uuid: string,
     amount_coins?: number,
-  ): Promise<{ loan: CoinLoan; coins_remaining: number }> {
+  ): Promise<{ loan: CoinLoan; coins_remaining: number; new_badges?: BadgeItem[] }> {
     const { data } = await apiClient.post(
       `/community/loans/${encodeURIComponent(uuid)}/repay`,
       amount_coins !== undefined ? { amount_coins } : {},
@@ -578,6 +722,7 @@ export const communityApi = {
     rep_awarded: number;
     donor_rep_plus: number;
     coins_remaining: number;
+    new_badges?: BadgeItem[];
   }> {
     const { data } = await apiClient.post('/community/donate', {
       ...payload,

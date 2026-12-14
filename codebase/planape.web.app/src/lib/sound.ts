@@ -38,26 +38,39 @@ function playTone(params: {
   const ctx = getAudioContext();
   if (!ctx) return;
 
-  const start = ctx.currentTime + (params.delay ?? 0);
-  const osc = ctx.createOscillator();
-  const gainNode = ctx.createGain();
+  try {
+    const start = ctx.currentTime + (params.delay ?? 0);
+    const osc = ctx.createOscillator();
+    const gainNode = ctx.createGain();
 
-  osc.type = params.type ?? 'sine';
-  osc.frequency.setValueAtTime(params.freq, start);
-  if (params.endFreq) {
-    osc.frequency.exponentialRampToValueAtTime(params.endFreq, start + params.duration);
+    osc.type = params.type ?? 'sine';
+    osc.frequency.setValueAtTime(params.freq, start);
+    if (params.endFreq) {
+      osc.frequency.exponentialRampToValueAtTime(params.endFreq, start + params.duration);
+    }
+
+    const peak = params.gain ?? 0.14;
+    gainNode.gain.setValueAtTime(0.001, start);
+    gainNode.gain.exponentialRampToValueAtTime(peak, start + 0.015);
+    gainNode.gain.exponentialRampToValueAtTime(0.0001, start + params.duration);
+
+    osc.connect(gainNode);
+    gainNode.connect(ctx.destination);
+
+    osc.onended = () => {
+      try {
+        osc.disconnect();
+        gainNode.disconnect();
+      } catch {
+        // Ignore disconnect errors
+      }
+    };
+
+    osc.start(start);
+    osc.stop(start + params.duration + 0.02);
+  } catch {
+    // Ignore unsupported Web Audio environments or autoplay blocks
   }
-
-  const peak = params.gain ?? 0.14;
-  gainNode.gain.setValueAtTime(0.001, start);
-  gainNode.gain.exponentialRampToValueAtTime(peak, start + 0.015);
-  gainNode.gain.exponentialRampToValueAtTime(0.0001, start + params.duration);
-
-  osc.connect(gainNode);
-  gainNode.connect(ctx.destination);
-
-  osc.start(start);
-  osc.stop(start + params.duration + 0.02);
 }
 
 // Pentatonic notes for ascending combo chimes

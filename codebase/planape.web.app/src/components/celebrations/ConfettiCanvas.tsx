@@ -29,10 +29,13 @@ export function ConfettiCanvas({
   onComplete,
 }: ConfettiCanvasProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const onCompleteRef = useRef(onComplete);
+  onCompleteRef.current = onComplete;
 
   useEffect(() => {
-    if (!active) return;
+    if (!active || typeof window === 'undefined') return;
     if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) {
+      onCompleteRef.current?.();
       return;
     }
 
@@ -104,7 +107,7 @@ export function ConfettiCanvas({
         rafId = requestAnimationFrame(frame);
       } else {
         ctx.clearRect(0, 0, width, height);
-        onComplete?.();
+        onCompleteRef.current?.();
       }
     };
 
@@ -114,7 +117,7 @@ export function ConfettiCanvas({
       cancelAnimationFrame(rafId);
       ctx.clearRect(0, 0, width, height);
     };
-  }, [active, particleCount, durationMs, onComplete]);
+  }, [active, particleCount, durationMs]);
 
   if (!active) return null;
 

@@ -19,10 +19,9 @@ import { getEffectiveActionThreshold, MODULE_MAP } from '@/constants/modules';
 import { AUTO_REPAY_RATE, MAX_BORROW_COINS } from '@/constants/rpg';
 import { useSoundEffects } from '@/hooks/useSoundEffects';
 import { communityApi } from '@/lib/api';
-import { buildPlanApeBackupFile, downloadPlanApeBackupFile } from '@/lib/backupFile';
 import { cn } from '@/lib/cn';
 import { formatRelativeTime } from '@/lib/format';
-import { createAnonymousCloudBackup } from '@/lib/sync';
+import { createAndDownloadAnonymousBackup } from '@/lib/sync';
 import { useAuthStore } from '@/store/authStore';
 import { useProgressionStore } from '@/store/progressionStore';
 import { useRpgStore } from '@/store/rpgStore';
@@ -42,6 +41,7 @@ export function CommunityTab() {
   const repPlus = useRpgStore((s) => s.repPlus);
   const level = useRpgStore((s) => s.level);
   const hydrateRpgStats = useRpgStore((s) => s.hydrateRpgStats);
+  const appendBadges = useRpgStore((s) => s.appendBadges);
   const setMascotMood = useRpgStore((s) => s.setMascotMood);
   const { onCoinEarn, onUnlock, onError } = useSoundEffects();
 
@@ -142,15 +142,9 @@ export function CommunityTab() {
   const handleEnableCloudBackup = async () => {
     setBackingUp(true);
     try {
-      const res = await createAnonymousCloudBackup();
-      const backup = await buildPlanApeBackupFile({
-        userUuid: res.user.uuid,
-        handle: res.user.handle,
-        name: res.user.name,
-      });
-      downloadPlanApeBackupFile(backup);
+      const { session } = await createAndDownloadAnonymousBackup();
       onUnlock();
-      toast.success(`Anonymous cloud identity @${res.user.handle} ready!`);
+      toast.success(`Anonymous cloud identity @${session.user.handle} ready!`);
       void refreshCommunity();
     } catch (err) {
       onError();
@@ -282,10 +276,19 @@ export function CommunityTab() {
   const handleRepayLoan = async (loan: CoinLoan) => {
     const remaining = Math.max(0, loan.principal_coins - loan.repaid_coins);
     if (remaining <= 0) return;
+    const payAmt = Math.min(remaining, coins);
+    if (payAmt < 1) {
+      onError();
+      toast.error('You need at least 1 coin to make a repayment.');
+      return;
+    }
     setBusyKey(`repay-${loan.uuid}`);
     try {
-      const res = await communityApi.repayLoan(loan.uuid, Math.min(remaining, coins));
+      const res = await communityApi.repayLoan(loan.uuid, payAmt);
       hydrateRpgStats({ coins: res.coins_remaining });
+      if (res.new_badges?.length) {
+        appendBadges(res.new_badges);
+      }
       onCoinEarn();
       toast.success(`Repaid loan to @${loan.lender_handle}!`);
       void refreshCommunity();
@@ -326,6 +329,9 @@ export function CommunityTab() {
         coins: res.coins_remaining,
         rep_plus: res.donor_rep_plus,
       });
+      if (res.new_badges?.length) {
+        appendBadges(res.new_badges);
+      }
       onCoinEarn();
       setMascotMood('generous', 2200);
       toast.success(`Donated ${amt} 🪙 to @${clean}! Earned +${res.rep_awarded} Rep+`);
@@ -624,7 +630,8 @@ export function CommunityTab() {
                     100,
                     Math.round((req.funded_coins / Math.max(1, req.amount_coins)) * 100),
                   );
-                  const isMine = req.borrower_handle === user.handle;
+                  const isMine =
+                    req.borrower_handle.toLowerCase() === (user.handle || '').toLowerCase();
 
                   return (
                     <div key={req.uuid} className="card-tactile p-4 space-y-3">

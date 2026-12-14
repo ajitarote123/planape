@@ -4,6 +4,7 @@ import toast from 'react-hot-toast';
 import { PrivacyAmount } from '@/components/common/PrivacyAmount';
 import { CURRENCY_OPTIONS } from '@/constants/categories';
 import { useSoundEffects } from '@/hooks/useSoundEffects';
+import { safeRandomUuid } from '@/lib/crypto';
 import { saveSavingsJarLocal } from '@/lib/db';
 import { parseMajorToPaise } from '@/lib/format';
 import { syncWithCloud } from '@/lib/sync';
@@ -34,62 +35,86 @@ export function MoneySavingsJarsPanel({ jars }: MoneySavingsJarsPanelProps) {
 
   const currencyMeta = CURRENCY_OPTIONS.find((c) => c.code === currency) ?? CURRENCY_OPTIONS[0];
 
-  const createJar = async (jarName: string, jarIcon: string, targetMajor: string, color = '#10B981') => {
+  const createJar = async (
+    jarName: string,
+    jarIcon: string,
+    targetMajor: string,
+    color = '#10B981',
+  ): Promise<boolean> => {
     const targetPaise = parseMajorToPaise(targetMajor);
     if (!jarName.trim() || targetPaise <= 0) {
       toast.error('Provide a jar name and positive target.');
-      return;
+      return false;
     }
-    const now = new Date().toISOString();
-    await saveSavingsJarLocal({
-      uuid: crypto.randomUUID(),
-      name: jarName.trim(),
-      target_paise: targetPaise,
-      saved_paise: 0,
-      icon: jarIcon,
-      color,
-      created_at: now,
-      updated_at: now,
-      deleted_at: null,
-    });
-    toast.success(`Created "${jarName.trim()}" jar!`);
-    if (isCloudBacked) {
-      void syncWithCloud();
+    try {
+      const now = new Date().toISOString();
+      await saveSavingsJarLocal({
+        uuid: safeRandomUuid(),
+        name: jarName.trim(),
+        target_paise: targetPaise,
+        saved_paise: 0,
+        icon: jarIcon,
+        color,
+        created_at: now,
+        updated_at: now,
+        deleted_at: null,
+      });
+      toast.success(`Created "${jarName.trim()}" jar!`);
+      if (isCloudBacked) {
+        void syncWithCloud();
+      }
+      return true;
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Could not create savings jar.');
+      return false;
     }
   };
 
   const handleSubmitNew = async (e: FormEvent) => {
     e.preventDefault();
-    await createJar(name, icon, targetInput);
-    setName('');
-    setTargetInput('');
+    const ok = await createJar(name, icon, targetInput);
+    if (ok) {
+      setName('');
+      setTargetInput('');
+    }
   };
 
   const handleAddFunds = async (jar: SavingsJarItem, deltaPaise: number) => {
-    if (deltaPaise <= 0) return;
-    const wasComplete = jar.saved_paise >= jar.target_paise;
-    const nextSaved = jar.saved_paise + deltaPaise;
-    await saveSavingsJarLocal({ ...jar, saved_paise: nextSaved });
-
-    if (!wasComplete && nextSaved >= jar.target_paise) {
-      onChestOpen();
-      toast.success(`🎉 "${jar.name}" jar reached 100% goal!`);
-    } else {
-      onCoinEarn();
-      toast.success(`Added to ${jar.name}`);
+    if (deltaPaise <= 0) {
+      toast.error('Enter an amount greater than 0 to add.');
+      return;
     }
-    setCustomDepositJarId(null);
-    setCustomDepositInput('');
-    if (isCloudBacked) {
-      void syncWithCloud();
+    try {
+      const wasComplete = jar.saved_paise >= jar.target_paise;
+      const nextSaved = jar.saved_paise + deltaPaise;
+      await saveSavingsJarLocal({ ...jar, saved_paise: nextSaved });
+
+      if (!wasComplete && nextSaved >= jar.target_paise) {
+        onChestOpen();
+        toast.success(`🎉 "${jar.name}" jar reached 100% goal!`);
+      } else {
+        onCoinEarn();
+        toast.success(`Added to ${jar.name}`);
+      }
+      setCustomDepositJarId(null);
+      setCustomDepositInput('');
+      if (isCloudBacked) {
+        void syncWithCloud();
+      }
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Could not add funds to jar.');
     }
   };
 
   const handleDeleteJar = async (jar: SavingsJarItem) => {
-    await saveSavingsJarLocal({ ...jar, deleted_at: new Date().toISOString() });
-    toast.success(`Removed "${jar.name}" jar`);
-    if (isCloudBacked) {
-      void syncWithCloud();
+    try {
+      await saveSavingsJarLocal({ ...jar, deleted_at: new Date().toISOString() });
+      toast.success(`Removed "${jar.name}" jar`);
+      if (isCloudBacked) {
+        void syncWithCloud();
+      }
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Could not delete savings jar.');
     }
   };
 
@@ -147,7 +172,7 @@ export function MoneySavingsJarsPanel({ jars }: MoneySavingsJarsPanelProps) {
             <input
               type="number"
               min="1"
-              step="100"
+              step="any"
               value={targetInput}
               onChange={(e) => setTargetInput(e.target.value)}
               placeholder="Target"
@@ -255,7 +280,7 @@ export function MoneySavingsJarsPanel({ jars }: MoneySavingsJarsPanelProps) {
                     <input
                       type="number"
                       min="1"
-                      step="50"
+                      step="any"
                       value={customDepositInput}
                       onChange={(e) => setCustomDepositInput(e.target.value)}
                       placeholder="Amount to add"

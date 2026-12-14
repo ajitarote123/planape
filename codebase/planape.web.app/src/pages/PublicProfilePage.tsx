@@ -1,4 +1,5 @@
-import { useEffect, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useState, type FormEvent } from 'react';
+import axios from 'axios';
 import {
   ArrowLeft,
   Flame,
@@ -55,12 +56,14 @@ export function PublicProfilePage() {
   const isCloudBacked = useAuthStore((s) => s.isCloudBacked);
   const coins = useRpgStore((s) => s.coins);
   const hydrateRpgStats = useRpgStore((s) => s.hydrateRpgStats);
+  const appendBadges = useRpgStore((s) => s.appendBadges);
   const setMascotMood = useRpgStore((s) => s.setMascotMood);
   const { onCoinEarn, onError } = useSoundEffects();
 
   const [profile, setProfile] = useState<PublicProfile | null>(null);
   const [loading, setLoading] = useState(true);
   const [notFound, setNotFound] = useState(false);
+  const [loadError, setLoadError] = useState<string | null>(null);
 
   const [followBusy, setFollowBusy] = useState(false);
   const [donateOpen, setDonateOpen] = useState(false);
@@ -68,36 +71,33 @@ export function PublicProfilePage() {
   const [donateNote, setDonateNote] = useState('');
   const [donateBusy, setDonateBusy] = useState(false);
 
-  useEffect(() => {
+  const fetchProfile = useCallback(async () => {
     if (!cleanHandle) {
       setNotFound(true);
+      setLoadError(null);
       setLoading(false);
       return;
     }
-
-    let mounted = true;
     setLoading(true);
     setNotFound(false);
-
-    communityApi
-      .getPublicProfile(cleanHandle)
-      .then((res) => {
-        if (mounted) {
-          setProfile(res);
-          setLoading(false);
-        }
-      })
-      .catch(() => {
-        if (mounted) {
-          setNotFound(true);
-          setLoading(false);
-        }
-      });
-
-    return () => {
-      mounted = false;
-    };
+    setLoadError(null);
+    try {
+      const res = await communityApi.getPublicProfile(cleanHandle);
+      setProfile(res);
+    } catch (err) {
+      if (axios.isAxiosError(err) && err.response?.status === 404) {
+        setNotFound(true);
+      } else {
+        setLoadError(err instanceof Error ? err.message : 'Could not load profile right now.');
+      }
+    } finally {
+      setLoading(false);
+    }
   }, [cleanHandle]);
+
+  useEffect(() => {
+    void fetchProfile();
+  }, [fetchProfile]);
 
   const handleToggleFollow = async () => {
     if (!profile || followBusy) return;
@@ -160,6 +160,9 @@ export function PublicProfilePage() {
         coins: res.coins_remaining,
         rep_plus: res.donor_rep_plus,
       });
+      if (res.new_badges?.length) {
+        appendBadges(res.new_badges);
+      }
       onCoinEarn();
       setMascotMood('generous', 2200);
       toast.success(`Gifted ${amt} 🪙 to @${profile.handle}! +${res.rep_awarded} Rep+ earned.`);
@@ -177,6 +180,26 @@ export function PublicProfilePage() {
     return (
       <div className="mx-auto max-w-xl card-tactile p-8 text-center text-sm font-bold text-text-muted">
         Loading @{cleanHandle}...
+      </div>
+    );
+  }
+
+  if (loadError) {
+    return (
+      <div className="mx-auto max-w-xl card-tactile p-8 text-center space-y-4">
+        <div className="mx-auto flex justify-center">
+          <PlanApeMascot mood="exhausted" size="lg" />
+        </div>
+        <h1 className="text-xl font-extrabold text-text-primary">Could not load @{cleanHandle}</h1>
+        <p className="text-sm text-text-secondary">{loadError}</p>
+        <div className="flex justify-center gap-2">
+          <button type="button" onClick={() => void fetchProfile()} className="btn-tactile-primary text-xs">
+            Retry
+          </button>
+          <Link to="/" className="btn-tactile-secondary text-xs">
+            Back to Today
+          </Link>
+        </div>
       </div>
     );
   }
@@ -205,7 +228,8 @@ export function PublicProfilePage() {
     );
   }
 
-  const isOwnProfile = currentUser.handle === profile.handle;
+  const isOwnProfile =
+    (currentUser.handle || '').toLowerCase() === profile.handle.toLowerCase();
   const skinMeta = EARNED_SKINS.find((s) => s.id === profile.active_skin);
 
   return (

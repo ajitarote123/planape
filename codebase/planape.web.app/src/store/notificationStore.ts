@@ -1,4 +1,5 @@
 import { create } from 'zustand';
+import { safeRandomUuid } from '@/lib/crypto';
 
 export interface AppNotification {
   id: string;
@@ -20,6 +21,7 @@ interface NotificationState {
   clearAll: () => void;
   setPushPermission: (permission: NotificationPermission | 'unsupported') => void;
   setFcmRegistered: (registered: boolean) => void;
+  resetToDefaults: () => void;
 }
 
 function getInitialPermission(): NotificationPermission | 'unsupported' {
@@ -39,7 +41,7 @@ export const useNotificationStore = create<NotificationState>((set) => ({
       items: [
         {
           ...item,
-          id: crypto.randomUUID(),
+          id: safeRandomUuid(),
           read: false,
           createdAt: new Date().toISOString(),
         },
@@ -62,4 +64,6 @@ export const useNotificationStore = create<NotificationState>((set) => ({
   setPushPermission: (pushPermission) => set({ pushPermission }),
 
   setFcmRegistered: (fcmRegistered) => set({ fcmRegistered }),
+
+  resetToDefaults: () => set({ items: [], fcmRegistered: false }),
 }));

@@ -61,7 +61,7 @@ class ProfileController extends Controller
             'avatar' => ['sometimes', 'nullable', 'string', 'max:512'],
             'is_public_profile' => ['sometimes', 'boolean'],
             'power_mode' => ['sometimes', Rule::in(['normal', 'expedited', 'direct'])],
-            'timezone' => ['sometimes', 'string', 'timezone'],
+            'timezone' => ['sometimes', 'string', 'timezone:all_with_bc'],
 
             'color_mode' => ['sometimes', Rule::in(['light', 'dark', 'system'])],
             'active_skin' => ['sometimes', 'string', 'max:40'],

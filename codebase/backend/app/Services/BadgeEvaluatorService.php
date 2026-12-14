@@ -32,6 +32,7 @@ class BadgeEvaluatorService
         $badgesBySlug = Badge::all()->keyBy('slug');
 
         $eventCount = $user->gamificationEvents()->count();
+        $habitDoneCount = $user->gamificationEvents()->where('event_type', 'habit_done')->count();
         $bossWins = BossParticipant::where('user_id', $user->id)
             ->whereHas('boss', fn ($q) => $q->whereNotNull('defeated_at'))
             ->count();
@@ -89,11 +90,14 @@ class BadgeEvaluatorService
             }
 
             $earnedAt = now();
-            UserBadge::create([
-                'user_id' => $user->id,
-                'badge_id' => $badge->id,
-                'earned_at' => $earnedAt,
-            ]);
+            $record = UserBadge::firstOrCreate(
+                ['user_id' => $user->id, 'badge_id' => $badge->id],
+                ['earned_at' => $earnedAt]
+            );
+            if (! $record->wasRecentlyCreated) {
+                $existingBadgeIds[] = $badge->id;
+                continue;
+            }
 
             $existingBadgeIds[] = $badge->id;
             $newBadges[] = array_merge($badge->toApiArray(), [
@@ -120,10 +124,14 @@ class BadgeEvaluatorService
             }
         }
 
-        // Additional direct level cosmetic unlocks
+        // Additional direct level / milestone cosmetic unlocks (matching config/planape.php)
         if ($user->level >= 3 && ! in_array('shades', $unlockedOutfits, true)) {
             $unlockedOutfits[] = 'shades';
             $newOutfits[] = 'shades';
+        }
+        if ($habitDoneCount >= 10 && ! in_array('zen-robe', $unlockedOutfits, true)) {
+            $unlockedOutfits[] = 'zen-robe';
+            $newOutfits[] = 'zen-robe';
         }
 
         if ($settings && (! empty($newSkins) || ! empty($newOutfits))) {

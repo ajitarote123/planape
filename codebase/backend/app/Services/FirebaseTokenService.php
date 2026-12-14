@@ -2,8 +2,23 @@
 
 namespace App\Services;
 
+use Illuminate\Support\Str;
+use RuntimeException;
+
 class FirebaseTokenService
 {
+    public function isConfigured(): bool
+    {
+        $cred = config('firebase.projects.app.credentials');
+        if (is_string($cred) && $cred !== '') {
+            return is_file($cred);
+        }
+
+        $googleCred = env('GOOGLE_APPLICATION_CREDENTIALS');
+
+        return is_string($googleCred) && $googleCred !== '' && is_file($googleCred);
+    }
+
     /**
      * Verify a Firebase ID Token via Firebase Admin SDK and normalize claims.
      *
@@ -11,13 +26,18 @@ class FirebaseTokenService
      */
     public function verifyIdToken(string $idToken): array
     {
+        $cred = config('firebase.projects.app.credentials');
+        if (is_string($cred) && $cred !== '' && ! is_file($cred)) {
+            throw new RuntimeException('Firebase Admin SDK credentials file is missing.', 503);
+        }
+
         $verifiedToken = app('firebase.auth')->verifyIdToken($idToken);
         $claims = $verifiedToken->claims()->all();
         $firebaseClaim = is_array($claims['firebase'] ?? null) ? $claims['firebase'] : [];
 
         return [
             'uid' => (string) ($claims['sub'] ?? ''),
-            'email' => (string) ($claims['email'] ?? ''),
+            'email' => Str::lower(trim((string) ($claims['email'] ?? ''))),
             'name' => isset($claims['name']) ? (string) $claims['name'] : null,
             'avatar' => isset($claims['picture']) ? (string) $claims['picture'] : null,
             'provider' => (string) ($firebaseClaim['sign_in_provider'] ?? 'unknown'),

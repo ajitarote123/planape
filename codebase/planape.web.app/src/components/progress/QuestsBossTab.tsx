@@ -166,7 +166,7 @@ export function QuestsBossTab() {
         const res = await rpgApi.useItem(item, questUuid);
         hydrateRpgStats(res.rpg);
         useRpgStore.setState((s) => ({
-          activeBoss: res.active_boss !== undefined ? res.active_boss : s.activeBoss,
+          activeBoss: res.active_boss ?? s.activeBoss,
           dailyQuests: res.daily_quests ?? s.dailyQuests,
         }));
         const extra = res as typeof res & {
@@ -236,6 +236,9 @@ export function QuestsBossTab() {
         if (res.new_chests?.length) {
           appendChests(res.new_chests);
         }
+        if (res.new_badges?.length) {
+          appendBadges(res.new_badges);
+        }
         spawnParticle('coin', res.coins_awarded, coords.x, coords.y);
         spawnParticle('xp', res.xp_awarded, coords.x - 16, coords.y + 8);
         if (res.coins_auto_repaid && res.coins_auto_repaid > 0) {
@@ -281,6 +284,12 @@ export function QuestsBossTab() {
           skins: res.unlocked_skin ? [res.unlocked_skin] : undefined,
           outfits: res.unlocked_outfit ? [res.unlocked_outfit] : undefined,
         });
+        if (res.new_chests?.length) {
+          appendChests(res.new_chests);
+        }
+        if (res.new_badges?.length) {
+          appendBadges(res.new_badges);
+        }
         onChestOpen();
         pushCelebration({
           kind: 'chest',
@@ -318,7 +327,7 @@ export function QuestsBossTab() {
     try {
       const cleanHandle = friendHandleInput.trim().replace(/^@/, '') || undefined;
       const res = await rpgApi.joinCoopBoss({
-        boss_uuid: activeBoss.uuid,
+        boss_uuid: activeBoss.is_coop && !cleanHandle ? activeBoss.uuid : undefined,
         friend_handle: cleanHandle,
       });
       useRpgStore.setState({

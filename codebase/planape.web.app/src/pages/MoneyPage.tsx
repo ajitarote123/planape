@@ -29,6 +29,7 @@ import { userApi } from '@/lib/api';
 import { cn } from '@/lib/cn';
 import { db } from '@/lib/db';
 import { getCurrentMonthYear } from '@/lib/format';
+import { markSettingsDirty } from '@/lib/sync';
 import { useAuthStore } from '@/store/authStore';
 import { useMoneyStore } from '@/store/moneyStore';
 import { useProgressionStore } from '@/store/progressionStore';
@@ -123,7 +124,11 @@ export function MoneyPage() {
     onUnlock();
     toast.success('Full Everyday Cashbook unlocked!');
     if (isCloudBacked) {
-      void userApi.updateProfile({ money_tier: 2 }).catch(() => {});
+      void userApi.updateProfile({ money_tier: 2 }).catch(() => {
+        markSettingsDirty();
+      });
+    } else {
+      markSettingsDirty();
     }
   };
 

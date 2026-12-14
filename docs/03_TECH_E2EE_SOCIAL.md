@@ -13,7 +13,7 @@
 | **Money Precision** | Stored and calculated strictly in integer paise (`amount_paise`), rendered as `₹` INR by default. |
 
 ### 1.1 Dual Frontend Build Architecture
-1. **Standalone SPA (`npm run build`):** Outputs to `codebase/planape.web.app/dist/` for Firebase Hosting (`planape.web.app`), pointing API requests to `VITE_API_BASE_URL`.
+1. **Standalone SPA (`npm run build`):** Outputs to `codebase/planape.web.app/dist/` for Firebase Hosting (`planape.web.app`), pointing API requests to `VITE_API_BASE_URL` (aligned to `http://127.0.0.1:8390/api/v1` in `.env.example`), with `vite.config.ts` proxying `/api` -> `http://127.0.0.1:8390` in both `server` and `preview` modes.
 2. **Embedded Laravel SPA (`npm run build:embedded`):** Outputs to `dist-embedded/` and syncs assets + `spa.html` into `codebase/backend/public/` (using relative `/api/v1` base URL, orchestrated via `build.ps1` / `build.sh` / `clean-embedded.mjs`).
 
 ---
@@ -76,12 +76,17 @@ When restoring a `.planape` file on a new browser or device:
 ## 4. API Surface, Sync Integrity & Anti-Abuse Guards
 
 ### 4.1 Core Route Groups (`/api/v1/*`)
-- **Auth & Profile:** `POST /auth/anonymous`, `POST /auth/anonymous/challenge`, `POST /auth/anonymous/verify`, `POST /auth/firebase`, `GET|PUT /user`, `POST /user/fcm-token`, `GET /user/export`, `DELETE /user`
+- **Health & Readiness:** `GET /health`
+- **Auth & Profile:** `POST /auth/anonymous`, `POST /auth/anonymous/challenge`, `POST /auth/anonymous/verify`, `POST /auth/firebase`, `POST /auth/logout`, `GET|PUT /user`, `POST /user/fcm-token`, `GET /user/export`, `DELETE /user`
 - **Progression & Sync:** `GET /modules`, `POST /modules/unlock`, `POST /sync/batch`
 - **RPG Engine:** `GET /rpg`, `POST /rpg/use-item`, `POST /rpg/quests/{uuid}/claim`, `POST /rpg/chests/{uuid}/open`, `POST /rpg/boss/coop-join`
 - **Social Economy:** `GET /u/{handle}`, `POST|DELETE /community/follow/{handle}`, `GET /community/feed`, `GET|POST|DELETE /community/borrow-requests`, `POST /community/borrow-requests/{uuid}/lend`, `POST /community/loans/{uuid}/repay`, `GET /community/ledger`, `POST /community/donate`
 
-### 4.2 Server-Authoritative Anti-Abuse Invariants
+### 4.2 Health Readiness & Schema Migration Guard
+- **`GET /api/v1/health` (`HealthController`):** Verifies database connectivity (`SELECT 1`) and V2 schema readiness (`users.anonymous_public_key`, `modules`, `badges`). Returns HTTP `200` (`status: "ok"`, `schema: "ready"`) when ready, or HTTP `503` (`status: "degraded"`, `schema: "pending_migrations"`, with CLI `hint: "Database schema is out of date. Run: php artisan migrate --seed"`) when tables or columns are missing.
+- **Masked `503 SCHEMA_NOT_MIGRATED` API Guard (`bootstrap/app.php`):** Catches missing-table/missing-column `QueryException` errors (`no such column`, `has no column named`, `no such table`, `Unknown column`, `Base table or view not found`, SQLSTATE `42S02`/`42S22`) on `api/*` and JSON requests and returns HTTP `503` with `code: "SCHEMA_NOT_MIGRATED"` and a safe migration message instead of leaking raw SQL.
+
+### 4.3 Server-Authoritative Anti-Abuse Invariants
 - **Idempotent Gamification Events:** Optimistic UI triggers micro-celebrations immediately; `POST /api/v1/sync/batch` processes `gamification_events` keyed by unique client `uuid` to prevent replay exploits.
 - **Economy Caps:** Server enforces a **`300` coins/day** earning cap and action rate limits; XP/level-ups, Daily Quest progress, Weekly Boss damage, Mystery Chest drops, and Badge evaluations are computed server-side.
 - **25% Automatic Loan Repayment:** Earned coins in `/sync/batch` automatically divert `25%` toward active `coin_loans` until repaid.

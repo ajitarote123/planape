@@ -73,6 +73,22 @@ export default defineConfig(({ mode }) => {
         '@': path.resolve(__dirname, './src'),
       },
     },
+    server: {
+      proxy: {
+        '/api': {
+          target: 'http://127.0.0.1:8390',
+          changeOrigin: true,
+        },
+      },
+    },
+    preview: {
+      proxy: {
+        '/api': {
+          target: 'http://127.0.0.1:8390',
+          changeOrigin: true,
+        },
+      },
+    },
     build: {
       outDir: isEmbedded ? 'dist-embedded' : 'dist',
       emptyOutDir: true,

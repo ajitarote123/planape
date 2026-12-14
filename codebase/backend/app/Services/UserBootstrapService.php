@@ -7,6 +7,8 @@ use App\Models\User;
 use App\Models\UserModule;
 use App\Models\UserSetting;
 use Database\Seeders\ModuleSeeder;
+use DateTimeZone;
+use Throwable;
 
 class UserBootstrapService
 {
@@ -14,6 +16,26 @@ class UserBootstrapService
         'mango', 'saffron', 'banyan', 'chai', 'monsoon', 'lotus', 'tamarind',
         'peacock', 'cardamom', 'jungle', 'sunrise', 'marigold', 'coconut', 'nimble',
     ];
+
+    public function normalizeTimezone(?string $timezone): string
+    {
+        $tz = trim((string) $timezone);
+        if ($tz === '') {
+            return 'Asia/Kolkata';
+        }
+
+        if ($tz === 'Asia/Calcutta') {
+            return 'Asia/Kolkata';
+        }
+
+        try {
+            new DateTimeZone($tz);
+
+            return $tz;
+        } catch (Throwable) {
+            return 'Asia/Kolkata';
+        }
+    }
 
     public function generateUniqueHandle(?string $seedName = null): string
     {

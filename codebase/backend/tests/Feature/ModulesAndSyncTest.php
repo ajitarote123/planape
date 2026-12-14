@@ -206,4 +206,141 @@ class ModulesAndSyncTest extends TestCase
 
         $this->assertSame(300, $cappedRes->json('rpg.daily_coins_earned'));
     }
+
+    public function test_sync_edge_cases_reminder_reset_timezone_restore_duplicates_and_streak_order(): void
+    {
+        ['token' => $token, 'user' => $user] = $this->createAnonUser('edge');
+
+        $taskUuid = (string) Str::uuid();
+        $habitUuid = (string) Str::uuid();
+        $logUuid = (string) Str::uuid();
+        $initialReminder = '2026-12-13T18:00:00+05:30'; // 12:30:00Z
+
+        // Push task with reminder, mark reminder_sent_at on server, then update reminder_at
+        $this->withToken($token)->postJson('/api/v1/sync/batch', [
+            'tasks' => [
+                [
+                    'uuid' => $taskUuid,
+                    'ciphertext' => 'cipher-r1',
+                    'encryption_iv' => 'iv-r1',
+                    'status' => 'todo',
+                    'reminder_at' => $initialReminder,
+                    'updated_at' => '2026-12-13T10:00:00+05:30',
+                ],
+                // Duplicate UUID in same batch must not crash and LWW applies
+                [
+                    'uuid' => $taskUuid,
+                    'ciphertext' => 'cipher-r2',
+                    'encryption_iv' => 'iv-r2',
+                    'status' => 'todo',
+                    'reminder_at' => $initialReminder,
+                    'updated_at' => '2026-12-13T10:05:00+05:30',
+                ],
+            ],
+            'habits' => [
+                [
+                    'uuid' => $habitUuid,
+                    'ciphertext' => 'cipher-h1',
+                    'encryption_iv' => 'iv-h1',
+                    'updated_at' => '2026-12-13T10:00:00Z',
+                ],
+            ],
+            'habit_logs' => [
+                [
+                    'uuid' => $logUuid,
+                    'habit_uuid' => $habitUuid,
+                    'log_date' => '2026-12-13',
+                    'status' => 'done',
+                ],
+                [
+                    'uuid' => $logUuid,
+                    'habit_uuid' => $habitUuid,
+                    'log_date' => '2026-12-13',
+                    'status' => 'rest',
+                ],
+            ],
+        ])->assertOk();
+
+        $task = Task::where('uuid', $taskUuid)->firstOrFail();
+        $this->assertSame('cipher-r2', $task->ciphertext);
+        $this->assertSame('2026-12-13T12:30:00+00:00', $task->reminder_at?->toIso8601String());
+
+        $task->reminder_sent_at = now();
+        $task->save();
+
+        // Updating reminder_at must clear reminder_sent_at; also test soft-delete tombstone & restore
+        $this->withToken($token)->postJson('/api/v1/sync/batch', [
+            'tasks' => [
+                [
+                    'uuid' => $taskUuid,
+                    'ciphertext' => 'cipher-r3',
+                    'encryption_iv' => 'iv-r3',
+                    'status' => 'todo',
+                    'reminder_at' => '2026-12-13T19:00:00+05:30',
+                    'deleted_at' => '2026-12-13T11:00:00Z',
+                    'updated_at' => '2026-12-13T11:00:00Z',
+                ],
+            ],
+        ])->assertOk();
+
+        $task->refresh();
+        $this->assertNull($task->reminder_sent_at);
+        $this->assertNotNull($task->deleted_at);
+
+        // Restore tombstoned task
+        $this->withToken($token)->postJson('/api/v1/sync/batch', [
+            'tasks' => [
+                [
+                    'uuid' => $taskUuid,
+                    'ciphertext' => 'cipher-r4',
+                    'encryption_iv' => 'iv-r4',
+                    'status' => 'todo',
+                    'reminder_at' => '2026-12-13T19:00:00+05:30',
+                    'deleted_at' => null,
+                    'updated_at' => '2026-12-13T11:05:00Z',
+                ],
+            ],
+        ])->assertOk();
+        $this->assertNull($task->fresh()->deleted_at);
+
+        // Out-of-order older offline event must NOT rewind streak or last_active_date
+        $todayEvent = ['uuid' => (string) Str::uuid(), 'event_type' => 'task_complete', 'occurred_at' => now()->toIso8601String()];
+        $this->withToken($token)->postJson('/api/v1/sync/batch', [
+            'gamification_events' => [$todayEvent],
+        ])->assertOk();
+
+        $user->refresh();
+        $user->current_streak = 4;
+        $user->longest_streak = 4;
+        $user->save();
+        $expectedLastActive = $user->last_active_date?->format('Y-m-d');
+
+        $oldEvent = ['uuid' => (string) Str::uuid(), 'event_type' => 'task_complete', 'occurred_at' => now()->subDays(5)->toIso8601String()];
+        $this->withToken($token)->postJson('/api/v1/sync/batch', [
+            'gamification_events' => [$oldEvent],
+        ])->assertOk();
+
+        $user->refresh();
+        $this->assertSame(4, $user->current_streak);
+        $this->assertSame($expectedLastActive, $user->last_active_date?->format('Y-m-d'));
+
+        // 10 habit_done events unlock zen-robe outfit
+        $habitEvents = [];
+        for ($i = 0; $i < 10; $i++) {
+            $habitEvents[] = [
+                'uuid' => (string) Str::uuid(),
+                'event_type' => 'habit_done',
+                'occurred_at' => now()->toIso8601String(),
+            ];
+        }
+        $zenRes = $this->withToken($token)->postJson('/api/v1/sync/batch', [
+            'gamification_events' => $habitEvents,
+        ])->assertOk();
+        $this->assertContains('zen-robe', $zenRes->json('settings.unlocked_outfits'));
+
+        // Invalid settings currency in sync batch must be rejected cleanly with 422
+        $this->withToken($token)->postJson('/api/v1/sync/batch', [
+            'settings' => ['currency' => 'BTC'],
+        ])->assertStatus(422);
+    }
 }

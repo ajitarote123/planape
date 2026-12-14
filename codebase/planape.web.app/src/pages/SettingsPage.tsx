@@ -36,7 +36,7 @@ import { useSoundEffects } from '@/hooks/useSoundEffects';
 import { useSyncStatus } from '@/hooks/useSync';
 import { userApi } from '@/lib/api';
 import {
-  buildPlanApeBackupFile,
+  downloadBlobFile,
   downloadPlanApeBackupFile,
   parsePlanApeBackupFile,
 } from '@/lib/backupFile';
@@ -44,11 +44,15 @@ import { cn } from '@/lib/cn';
 import { ensureLocalKeyBundle, getStoredKeyBundle } from '@/lib/crypto';
 import { db } from '@/lib/db';
 import { requestFcmPushToken, signInWithGoogle } from '@/lib/firebase';
+import { copyTextToClipboard } from '@/lib/format';
 import {
-  createAnonymousCloudBackup,
+  buildFullBackupSnapshotForUser,
+  createAndDownloadAnonymousBackup,
   linkOrSignInWithFirebaseToken,
+  markSettingsDirty,
   restoreFromPlanApeBackup,
   syncModuleUnlock,
+  syncWithCloud,
 } from '@/lib/sync';
 import { useAuthStore } from '@/store/authStore';
 import { useMoneyStore } from '@/store/moneyStore';
@@ -135,41 +139,42 @@ export function SettingsPage() {
   });
 
   const pushSettingsToBackend = (partial: Partial<UserSettings> & { power_mode?: PowerMode }) => {
-    if (!isCloudBacked) return;
-    void userApi.updateProfile(partial).catch(() => {});
+    if (!isCloudBacked) {
+      markSettingsDirty();
+      return;
+    }
+    void userApi.updateProfile(partial).catch(() => {
+      markSettingsDirty();
+    });
+  };
+
+  const handleManualSync = async () => {
+    const res = await syncNow(false);
+    if (res.status === 'synced') {
+      if (res.skippedUndecryptableCount && res.skippedUndecryptableCount > 0) {
+        toast(
+          `Synced, but ${res.skippedUndecryptableCount} cloud item(s) belong to a different keypair. Import your .planape file to decrypt them.`,
+          { icon: '🔐' },
+        );
+      } else {
+        toast.success('Encrypted cloud sync complete!');
+      }
+    } else if (res.status === 'offline') {
+      toast('You are offline — changes queued safely for sync.');
+    } else if (res.status === 'error') {
+      onError();
+      toast.error(res.error || 'Sync failed.');
+    }
   };
 
   const handleCreateAnonBackup = async () => {
     if (busyKey) return;
     setBusyKey('anon-backup');
     try {
-      const res = await createAnonymousCloudBackup(user.name);
-      const [tasks, habits, habit_logs, transactions, budgets, savings_jars] = await Promise.all([
-        db.tasks.toArray(),
-        db.habits.toArray(),
-        db.habit_logs.toArray(),
-        db.transactions.toArray(),
-        db.budgets.toArray(),
-        db.savings_jars.toArray(),
-      ]);
-      const backup = await buildPlanApeBackupFile({
-        userUuid: res.user.uuid,
-        handle: res.user.handle,
-        name: res.user.name,
-        snapshot: {
-          tasks,
-          habits,
-          habit_logs,
-          transactions,
-          budgets,
-          savings_jars,
-          settings: buildCurrentSettingsSnapshot(),
-        },
-      });
+      const { session, backup } = await createAndDownloadAnonymousBackup(user.name);
       setRecoveryCode(backup.recovery_code);
-      downloadPlanApeBackupFile(backup);
       onUnlock();
-      toast.success(`Cloud backup active as @${res.user.handle} & .planape downloaded!`);
+      toast.success(`Cloud backup active as @${session.user.handle} & .planape downloaded!`);
     } catch (err) {
       onError();
       toast.error(err instanceof Error ? err.message : 'Could not create anonymous cloud backup.');
@@ -181,32 +186,18 @@ export function SettingsPage() {
   const handleDownloadBackupFile = async () => {
     setBusyKey('download-file');
     try {
-      const [tasks, habits, habit_logs, transactions, budgets, savings_jars] = await Promise.all([
-        db.tasks.toArray(),
-        db.habits.toArray(),
-        db.habit_logs.toArray(),
-        db.transactions.toArray(),
-        db.budgets.toArray(),
-        db.savings_jars.toArray(),
-      ]);
-      const backup = await buildPlanApeBackupFile({
+      const backup = await buildFullBackupSnapshotForUser({
         userUuid: user.uuid,
         handle: user.handle,
         name: user.name,
-        snapshot: {
-          tasks,
-          habits,
-          habit_logs,
-          transactions,
-          budgets,
-          savings_jars,
-          settings: buildCurrentSettingsSnapshot(),
-        },
       });
       setRecoveryCode(backup.recovery_code);
       downloadPlanApeBackupFile(backup);
       onCoinEarn();
       toast.success('Downloaded .planape Identity & E2EE Backup File!');
+    } catch (err) {
+      onError();
+      toast.error(err instanceof Error ? err.message : 'Could not generate .planape backup file.');
     } finally {
       setBusyKey(null);
     }
@@ -232,7 +223,9 @@ export function SettingsPage() {
       toast.error(err instanceof Error ? err.message : 'Invalid .planape backup file.');
     } finally {
       setBusyKey(null);
-      e.target.value = '';
+      if (fileInputRef.current) {
+        fileInputRef.current.value = '';
+      }
     }
   };
 
@@ -294,15 +287,11 @@ export function SettingsPage() {
         };
       }
 
-      const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = `planape-export-${new Date().toISOString().slice(0, 10)}.json`;
-      document.body.appendChild(a);
-      a.click();
-      document.body.removeChild(a);
-      URL.revokeObjectURL(url);
+      downloadBlobFile(
+        JSON.stringify(payload, null, 2),
+        `planape-export-${new Date().toISOString().slice(0, 10)}.json`,
+        'application/json',
+      );
       toast.success('Full JSON data export downloaded!');
     } catch (err) {
       onError();
@@ -318,7 +307,7 @@ export function SettingsPage() {
       if (isCloudBacked) {
         await userApi.deleteAccount();
       }
-      await signOut(true);
+      await signOut(true, true);
       toast.success('Account and local data deleted cleanly.');
       navigate('/', { replace: true });
     } catch (err) {
@@ -384,14 +373,40 @@ export function SettingsPage() {
     pushSettingsToBackend({ color_mode: mode });
   };
 
-  const handleEquipSkin = (skinId: SkinId) => {
+  const handleEquipSkin = async (skinId: SkinId) => {
+    const prevSkin = activeSkin;
     setActiveSkin(skinId);
-    pushSettingsToBackend({ active_skin: skinId });
+    if (isCloudBacked) {
+      try {
+        await userApi.updateProfile({ active_skin: skinId });
+      } catch {
+        await syncWithCloud();
+        try {
+          await userApi.updateProfile({ active_skin: skinId });
+        } catch (err) {
+          setActiveSkin(prevSkin);
+          toast.error(err instanceof Error ? err.message : 'Could not equip skin.');
+        }
+      }
+    }
   };
 
-  const handleEquipOutfit = (outfitId: OutfitId) => {
+  const handleEquipOutfit = async (outfitId: OutfitId) => {
+    const prevOutfit = activeOutfit;
     setActiveOutfit(outfitId);
-    pushSettingsToBackend({ active_outfit: outfitId });
+    if (isCloudBacked) {
+      try {
+        await userApi.updateProfile({ active_outfit: outfitId });
+      } catch {
+        await syncWithCloud();
+        try {
+          await userApi.updateProfile({ active_outfit: outfitId });
+        } catch (err) {
+          setActiveOutfit(prevOutfit);
+          toast.error(err instanceof Error ? err.message : 'Could not equip outfit.');
+        }
+      }
+    }
   };
 
   const handleEnablePush = async () => {
@@ -423,10 +438,10 @@ export function SettingsPage() {
 
   const handleCopyRecovery = async () => {
     if (!recoveryCode) return;
-    try {
-      await navigator.clipboard.writeText(recoveryCode);
+    const ok = await copyTextToClipboard(recoveryCode);
+    if (ok) {
       toast.success('Recovery code copied!');
-    } catch {
+    } else {
       toast.error('Copy failed');
     }
   };
@@ -462,7 +477,7 @@ export function SettingsPage() {
           {isCloudBacked && (
             <button
               type="button"
-              onClick={() => void syncNow(false)}
+              onClick={() => void handleManualSync()}
               disabled={isSyncing}
               className="btn-tactile-secondary px-3 py-1.5 text-xs"
             >
@@ -748,7 +763,7 @@ export function SettingsPage() {
                   key={skin.id}
                   type="button"
                   disabled={!unlocked}
-                  onClick={() => handleEquipSkin(skin.id)}
+                  onClick={() => void handleEquipSkin(skin.id)}
                   className={cn(
                     'rounded-2xl border p-3 text-left transition-all',
                     active
@@ -798,7 +813,7 @@ export function SettingsPage() {
                   key={outfit.id}
                   type="button"
                   disabled={!unlocked}
-                  onClick={() => handleEquipOutfit(outfit.id)}
+                  onClick={() => void handleEquipOutfit(outfit.id)}
                   className={cn(
                     'flex flex-col items-center rounded-2xl border p-2.5 text-center transition-all',
                     active

@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from 'react';
 import { Bell, Calendar, Plus, Repeat, Sparkles, Star, X } from 'lucide-react';
 import { addDays, format } from 'date-fns';
+import toast from 'react-hot-toast';
 import { useSmartTrigger } from '@/hooks/useSmartTrigger';
 import { useSoundEffects } from '@/hooks/useSoundEffects';
 import { cn } from '@/lib/cn';
@@ -130,6 +131,8 @@ export function QuickAddTaskBar({
       setPriority('normal');
       setIsTopFocus(false);
       clearMatch();
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Could not save task.');
     } finally {
       setSubmitting(false);
     }

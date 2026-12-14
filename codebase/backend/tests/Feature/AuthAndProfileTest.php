@@ -3,13 +3,16 @@
 namespace Tests\Feature;
 
 use App\Models\FcmToken;
+use App\Models\Habit;
 use App\Models\Module;
 use App\Models\Task;
+use App\Models\Transaction;
 use App\Models\User;
 use App\Services\FirebaseTokenService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Str;
 use Mockery;
+use RuntimeException;
 use Tests\TestCase;
 
 class AuthAndProfileTest extends TestCase
@@ -239,5 +242,144 @@ class AuthAndProfileTest extends TestCase
             ->assertJson(['deleted' => true]);
 
         $this->assertDatabaseMissing('users', ['handle' => 'priya-ape-07']);
+    }
+
+    public function test_ecdsa_p1363_high_bit_spki_base64_calcutta_timezone_and_response_parity(): void
+    {
+        $privatePem = implode("\n", [
+            '-----BEGIN PRIVATE KEY-----',
+            'MIGHAgEAMBMGByqGSM49AgEGCCqGSM49AwEHBG0wawIBAQQgRJbn+w4mZrk+Ps4G',
+            '1M15g/PhlZ41w0ls5wBYLpSOaJuhRANCAAQmvTLKu19/Bd359L2q8qQRj74wHYGY',
+            'IuaKoB5M9j7xBzcsKTbK6qWVvrqQPwWscFdY/FgdAAUrJDcHjUwmHjHF',
+            '-----END PRIVATE KEY-----',
+        ]);
+        // Raw base64 SPKI DER (without PEM headers, matching WebCrypto exportKey('spki'))
+        $rawSpkiBase64 = 'MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEJr0yyrtffwXd+fS9qvKkEY++MB2BmCLmiqAeTPY+8Qc3LCk2yuqllb66kD8FrHBXWPxYHQAFKyQ3B41MJh4xxQ==';
+        $privateKey = openssl_pkey_get_private($privatePem);
+        $this->assertNotFalse($privateKey);
+
+        $registerRes = $this->postJson('/api/v1/auth/anonymous', [
+            'public_key' => $rawSpkiBase64,
+            'name' => 'Devika',
+            'timezone' => 'Asia/Calcutta',
+        ])->assertCreated()
+            ->assertJsonStructure(['token', 'user', 'settings', 'modules', 'rpg']);
+
+        $token = $registerRes->json('token');
+        $handle = $registerRes->json('user.handle');
+
+        // Duplicate raw SPKI key with PEM formatting must still conflict (409) due to canonical normalization
+        $pemPublic = "-----BEGIN PUBLIC KEY-----\r\n".chunk_split($rawSpkiBase64, 64, "\r\n").'-----END PUBLIC KEY-----';
+        $this->postJson('/api/v1/auth/anonymous', [
+            'public_key' => $pemPublic,
+        ])->assertStatus(409);
+
+        // Asia/Calcutta must be accepted cleanly in PUT /user as well as GET /user
+        $this->withToken($token)->putJson('/api/v1/user', [
+            'timezone' => 'Asia/Calcutta',
+        ])->assertOk()
+            ->assertJsonPath('user.timezone', 'Asia/Calcutta');
+
+        $this->withToken($token)->getJson('/api/v1/user')
+            ->assertOk()
+            ->assertJsonStructure(['user', 'settings', 'modules', 'rpg']);
+
+        // Case-insensitive @HANDLE lookup for challenge
+        $upperHandle = '@'.strtoupper($handle);
+        $challengeRes = $this->postJson('/api/v1/auth/anonymous/challenge', [
+            'handle' => $upperHandle,
+        ])->assertOk();
+        $challenge = $challengeRes->json('challenge');
+
+        // Sign challenge with ECDSA, convert DER -> IEEE P1363 64-byte (r||s), and verify restore
+        // Loop until we obtain at least one high-bit (>= 0x80) r or s component to prove 0x00 DER sign-byte padding works
+        $p1363 = null;
+        for ($attempt = 0; $attempt < 15; $attempt++) {
+            openssl_sign($challenge, $derSig, $privateKey, OPENSSL_ALGO_SHA256);
+            $rLen = ord($derSig[3]);
+            $rRaw = substr($derSig, 4, $rLen);
+            $sOffset = 4 + $rLen;
+            $sLen = ord($derSig[$sOffset + 1]);
+            $sRaw = substr($derSig, $sOffset + 2, $sLen);
+
+            $r32 = str_pad(ltrim($rRaw, "\x00"), 32, "\x00", STR_PAD_LEFT);
+            $s32 = str_pad(ltrim($sRaw, "\x00"), 32, "\x00", STR_PAD_LEFT);
+            $candidate = $r32.$s32;
+            $p1363 = $candidate;
+            if ((ord($r32[0]) & 0x80) !== 0 || (ord($s32[0]) & 0x80) !== 0) {
+                break;
+            }
+        }
+        $this->assertNotNull($p1363);
+        $this->assertSame(64, strlen($p1363));
+
+        // Mismatched uuid in verify must fail even with valid challenge
+        $this->postJson('/api/v1/auth/anonymous/verify', [
+            'uuid' => (string) Str::uuid(),
+            'challenge' => $challenge,
+            'signature' => base64_encode($p1363),
+        ])->assertUnauthorized();
+
+        // Valid IEEE P1363 signature restores session with full rpg parity
+        $this->postJson('/api/v1/auth/anonymous/verify', [
+            'handle' => $upperHandle,
+            'challenge' => $challenge,
+            'signature' => base64_encode($p1363),
+        ])->assertOk()
+            ->assertJsonStructure(['token', 'user', 'settings', 'modules', 'rpg']);
+
+        // Firebase login returns 503 when Admin SDK credentials file is missing
+        $mock = Mockery::mock(FirebaseTokenService::class);
+        $mock->shouldReceive('verifyIdToken')
+            ->once()
+            ->with('any-token')
+            ->andThrow(new RuntimeException('Firebase Admin SDK credentials file is missing.', 503));
+        $this->app->instance(FirebaseTokenService::class, $mock);
+
+        $this->postJson('/api/v1/auth/firebase', ['id_token' => 'any-token'])
+            ->assertStatus(503);
+
+        // Ensure Habit and Transaction models work when linked
+        $user = User::where('handle', $handle)->firstOrFail();
+        Habit::create([
+            'uuid' => (string) Str::uuid(),
+            'user_id' => $user->id,
+            'ciphertext' => 'h-cipher',
+            'encryption_iv' => 'h-iv',
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+        Transaction::create([
+            'uuid' => (string) Str::uuid(),
+            'user_id' => $user->id,
+            'ciphertext' => 't-cipher',
+            'encryption_iv' => 't-iv',
+            'type' => 'expense',
+            'transacted_at' => now(),
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+        $this->assertSame(1, $user->habits()->count());
+        $this->assertSame(1, $user->transactions()->count());
+
+        $mock->shouldReceive('verifyIdToken')
+            ->once()
+            ->with('token-link-devika')
+            ->andReturn([
+                'uid' => 'fb-devika-1',
+                'email' => 'devika@gmail.com',
+                'name' => 'Devika S',
+                'avatar' => null,
+                'provider' => 'google.com',
+                'email_verified' => true,
+            ]);
+
+        $this->withToken($token)->postJson('/api/v1/auth/firebase', ['id_token' => 'token-link-devika'])
+            ->assertOk()
+            ->assertJsonPath('linked_anonymous', true)
+            ->assertJsonStructure(['token', 'user', 'settings', 'modules', 'rpg']);
+
+        $this->assertSame(1, $user->fresh()->habits()->count());
+        $this->assertSame(1, $user->fresh()->transactions()->count());
     }
 }

@@ -99,3 +99,41 @@ export function getTimeGreeting(name?: string): string {
           : 'Good evening';
   return name?.trim() ? `${prefix}, ${name.trim().split(' ')[0]}` : prefix;
 }
+
+export function getSafeTimezone(): string {
+  try {
+    const tz = Intl.DateTimeFormat().resolvedOptions().timeZone;
+    if (!tz) return 'Asia/Kolkata';
+    // PHP DateTimeZone without BC tables can reject the legacy alias Asia/Calcutta
+    if (tz === 'Asia/Calcutta') return 'Asia/Kolkata';
+    return tz;
+  } catch {
+    return 'Asia/Kolkata';
+  }
+}
+
+export async function copyTextToClipboard(text: string): Promise<boolean> {
+  if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
+    try {
+      await navigator.clipboard.writeText(text);
+      return true;
+    } catch {
+      // Fall through to execCommand fallback
+    }
+  }
+  if (typeof document === 'undefined') return false;
+  try {
+    const textarea = document.createElement('textarea');
+    textarea.value = text;
+    textarea.setAttribute('readonly', '');
+    textarea.style.position = 'fixed';
+    textarea.style.left = '-9999px';
+    document.body.appendChild(textarea);
+    textarea.select();
+    const ok = document.execCommand('copy');
+    document.body.removeChild(textarea);
+    return ok;
+  } catch {
+    return false;
+  }
+}

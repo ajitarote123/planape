@@ -2,21 +2,15 @@ import { useState } from 'react';
 import { Download, Loader2, ShieldCheck, X } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { useSoundEffects } from '@/hooks/useSoundEffects';
-import { buildPlanApeBackupFile, downloadPlanApeBackupFile } from '@/lib/backupFile';
-import { db } from '@/lib/db';
-import { createAnonymousCloudBackup } from '@/lib/sync';
+import { createAndDownloadAnonymousBackup } from '@/lib/sync';
 import { useAuthStore } from '@/store/authStore';
-import { useMoneyStore } from '@/store/moneyStore';
 import { useProgressionStore } from '@/store/progressionStore';
 import { useRpgStore } from '@/store/rpgStore';
-import { useThemeStore } from '@/store/themeStore';
 
 export function BackupNudgeBanner() {
   const isUnlocked = useProgressionStore((s) => s.isUnlocked);
   const backupPromptDismissed = useProgressionStore((s) => s.backupPromptDismissed);
   const dismissBackupPrompt = useProgressionStore((s) => s.dismissBackupPrompt);
-  const todayPowerUp = useProgressionStore((s) => s.todayPowerUp);
-  const powerUpHidden = useProgressionStore((s) => s.powerUpHidden);
   const isCloudBacked = useAuthStore((s) => s.isCloudBacked);
   const pushCelebration = useRpgStore((s) => s.pushCelebration);
   const { onUnlock, onError } = useSoundEffects();
@@ -33,55 +27,12 @@ export function BackupNudgeBanner() {
     setIsCreating(true);
 
     try {
-      const res = await createAnonymousCloudBackup();
-      const [tasks, habits, habit_logs, transactions, budgets, savings_jars] = await Promise.all([
-        db.tasks.toArray(),
-        db.habits.toArray(),
-        db.habit_logs.toArray(),
-        db.transactions.toArray(),
-        db.budgets.toArray(),
-        db.savings_jars.toArray(),
-      ]);
-
-      const theme = useThemeStore.getState();
-      const money = useMoneyStore.getState();
-
-      const backup = await buildPlanApeBackupFile({
-        userUuid: res.user.uuid,
-        handle: res.user.handle,
-        name: res.user.name,
-        snapshot: {
-          tasks,
-          habits,
-          habit_logs,
-          transactions,
-          budgets,
-          savings_jars,
-          settings: {
-            color_mode: theme.colorMode,
-            active_skin: theme.activeSkin,
-            active_outfit: theme.activeOutfit,
-            sound_enabled: theme.soundEnabled,
-            haptics_enabled: theme.hapticsEnabled,
-            privacy_blur: money.privacyBlur,
-            currency: money.currency,
-            monthly_spend_limit_paise: money.monthlySpendLimitPaise,
-            money_tier: money.moneyTier,
-            today_power_up: todayPowerUp,
-            power_up_hidden: powerUpHidden,
-            notifications_enabled: false,
-            unlocked_skins: theme.unlockedSkins,
-            unlocked_outfits: theme.unlockedOutfits,
-          },
-        },
-      });
-
-      downloadPlanApeBackupFile(backup);
+      const { session } = await createAndDownloadAnonymousBackup();
       onUnlock();
       pushCelebration({
         kind: 'badge',
         title: 'Encrypted Cloud Backup Active!',
-        subtitle: `Zero-knowledge sync is live for @${res.user.handle}. Keep your downloaded .planape file safe!`,
+        subtitle: `Zero-knowledge sync is live for @${session.user.handle}. Keep your downloaded .planape file safe!`,
         badgeIcon: '🔐',
       });
     } catch (err) {

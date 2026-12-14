@@ -4,6 +4,7 @@ import toast from 'react-hot-toast';
 import { PrivacyAmount } from '@/components/common/PrivacyAmount';
 import { CURRENCY_OPTIONS, EXPENSE_CATEGORIES, getCategoryMeta } from '@/constants/categories';
 import { cn } from '@/lib/cn';
+import { safeRandomUuid } from '@/lib/crypto';
 import { saveBudgetLocal } from '@/lib/db';
 import { parseMajorToPaise } from '@/lib/format';
 import { syncWithCloud } from '@/lib/sync';
@@ -37,32 +38,40 @@ export function MoneyBudgetsPanel({
       return;
     }
 
-    const existing = budgets.find(
-      (b) => b.category.toLowerCase() === selectedCategory.toLowerCase() && b.month_year === monthYear,
-    );
-    const now = new Date().toISOString();
-    await saveBudgetLocal({
-      uuid: existing?.uuid ?? crypto.randomUUID(),
-      category: selectedCategory,
-      limit_paise: limitPaise,
-      month_year: monthYear,
-      alert_80_sent_at: null,
-      created_at: existing?.created_at ?? now,
-      updated_at: now,
-      deleted_at: null,
-    });
-    setLimitInput('');
-    toast.success(`Saved ${selectedCategory} budget`);
-    if (isCloudBacked) {
-      void syncWithCloud();
+    try {
+      const existing = budgets.find(
+        (b) => b.category.toLowerCase() === selectedCategory.toLowerCase() && b.month_year === monthYear,
+      );
+      const now = new Date().toISOString();
+      await saveBudgetLocal({
+        uuid: existing?.uuid ?? safeRandomUuid(),
+        category: selectedCategory,
+        limit_paise: limitPaise,
+        month_year: monthYear,
+        alert_80_sent_at: null,
+        created_at: existing?.created_at ?? now,
+        updated_at: now,
+        deleted_at: null,
+      });
+      setLimitInput('');
+      toast.success(`Saved ${selectedCategory} budget`);
+      if (isCloudBacked) {
+        void syncWithCloud();
+      }
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Could not save budget.');
     }
   };
 
   const handleDeleteBudget = async (b: BudgetItem) => {
-    await saveBudgetLocal({ ...b, deleted_at: new Date().toISOString() });
-    toast.success(`Removed ${b.category} budget`);
-    if (isCloudBacked) {
-      void syncWithCloud();
+    try {
+      await saveBudgetLocal({ ...b, deleted_at: new Date().toISOString() });
+      toast.success(`Removed ${b.category} budget`);
+      if (isCloudBacked) {
+        void syncWithCloud();
+      }
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Could not remove budget.');
     }
   };
 
@@ -97,7 +106,7 @@ export function MoneyBudgetsPanel({
             <input
               type="number"
               min="1"
-              step="50"
+              step="any"
               value={limitInput}
               onChange={(e) => setLimitInput(e.target.value)}
               placeholder="3000"

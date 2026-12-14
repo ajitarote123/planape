@@ -127,7 +127,9 @@ export function LoginPage() {
       toast.error(err instanceof Error ? err.message : 'Could not restore .planape file.');
     } finally {
       setBusy(null);
-      e.target.value = '';
+      if (fileInputRef.current) {
+        fileInputRef.current.value = '';
+      }
     }
   };
 

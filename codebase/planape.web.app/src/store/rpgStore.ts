@@ -1,6 +1,7 @@
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 import type { RpgApiResponse } from '@/lib/api';
+import { safeRandomUuid } from '@/lib/crypto';
 import { db } from '@/lib/db';
 import { getLocalIsoDate, getWeekKey } from '@/lib/format';
 import {
@@ -148,6 +149,13 @@ interface RpgState {
   hydrateFullRpgResponse: (res: RpgApiResponse) => void;
   appendChests: (chests: RewardChest[]) => void;
   appendBadges: (badges: BadgeItem[]) => void;
+  hydrateSyncCollections: (payload: {
+    daily_quests?: DailyQuest[];
+    active_boss?: WeeklyBoss | null;
+    unopened_chests?: RewardChest[];
+    badges?: BadgeItem[];
+  }) => void;
+  resetToDefaults: () => void;
 }
 
 let moodTimer: number | null = null;
@@ -260,7 +268,9 @@ export const useRpgStore = create<RpgState>()(
             q.quest_type === 'any_actions' ||
             (q.quest_type === 'complete_tasks' && eventType === 'task_complete') ||
             (q.quest_type === 'check_habits' &&
-              (eventType === 'habit_done' || eventType === 'habit_rest'));
+              (eventType === 'habit_done' || eventType === 'habit_rest')) ||
+            (q.quest_type === 'expense_log' && eventType === 'expense_log') ||
+            (q.quest_type === 'focus_bonus' && eventType === 'focus_bonus');
           if (!matches) return q;
           return { ...q, progress_count: Math.min(q.target_count, q.progress_count + 1) };
         });
@@ -280,7 +290,7 @@ export const useRpgStore = create<RpgState>()(
           if (defeatedNow) {
             bossDefeated = true;
             newChests.push({
-              uuid: crypto.randomUUID(),
+              uuid: safeRandomUuid(),
               source: 'boss_victory',
               rarity: 'epic',
               reward_coins: 85,
@@ -326,7 +336,7 @@ export const useRpgStore = create<RpgState>()(
 
         // Queue E2EE server gamification event
         const event: GamificationEvent = {
-          uuid: crypto.randomUUID(),
+          uuid: safeRandomUuid(),
           event_type: eventType,
           entity_uuid: entityUuid,
           coins_awarded: coinsAwarded,
@@ -448,13 +458,32 @@ export const useRpgStore = create<RpgState>()(
           }
           const nextHp = Math.max(0, state.activeBoss.current_hp - 45);
           const defeated = nextHp === 0;
+          const nowIso = new Date().toISOString();
+          const nextChests = [...state.unopenedChests];
+          if (defeated) {
+            nextChests.push({
+              uuid: safeRandomUuid(),
+              source: 'boss_victory',
+              rarity: 'epic',
+              reward_coins: 85,
+              reward_xp: 120,
+              unlocked_skin: 'midnight-arcade',
+              unlocked_outfit: 'crown',
+              opened_at: null,
+            });
+            useThemeStore.getState().unlockCosmetics({
+              skins: ['midnight-arcade'],
+              outfits: ['crown'],
+            });
+          }
           set({
             coins: state.coins - def.costCoins,
             activeBoss: {
               ...state.activeBoss,
               current_hp: nextHp,
-              defeated_at: defeated ? new Date().toISOString() : null,
+              defeated_at: defeated ? nowIso : null,
             },
+            unopenedChests: nextChests,
           });
           get().setMascotMood('attack', 2000);
           return {
@@ -479,16 +508,47 @@ export const useRpgStore = create<RpgState>()(
           if (!target) {
             return { ok: false, message: 'No unclaimed quest available to reroll.' };
           }
+          const rerollPool = [
+            {
+              quest_type: 'complete_tasks',
+              title: 'Complete 3 tasks today',
+              target_count: 3,
+              reward_coins: 25,
+              reward_xp: 40,
+            },
+            {
+              quest_type: 'check_habits',
+              title: 'Check off 2 habits',
+              target_count: 2,
+              reward_coins: 25,
+              reward_xp: 40,
+            },
+            {
+              quest_type: 'log_actions',
+              title: 'Score 4 daily wins',
+              target_count: 4,
+              reward_coins: 35,
+              reward_xp: 60,
+            },
+            {
+              quest_type: 'expense_log',
+              title: 'Log 2 money entries',
+              target_count: 2,
+              reward_coins: 20,
+              reward_xp: 35,
+            },
+          ].filter((tpl) => tpl.quest_type !== target.quest_type);
+          const replacement = rerollPool[Math.floor(Math.random() * rerollPool.length)] ?? rerollPool[0];
           const nextQuests = state.dailyQuests.map((q) =>
             q.uuid === target.uuid
               ? {
                   ...q,
-                  title: 'Fresh Sprint: Log 4 wins today',
-                  quest_type: 'log_actions',
-                  target_count: 4,
+                  title: replacement.title,
+                  quest_type: replacement.quest_type,
+                  target_count: replacement.target_count,
                   progress_count: 0,
-                  reward_coins: 35,
-                  reward_xp: 60,
+                  reward_coins: replacement.reward_coins,
+                  reward_xp: replacement.reward_xp,
                 }
               : q,
           );
@@ -561,7 +621,7 @@ export const useRpgStore = create<RpgState>()(
         set((state) => ({
           celebrationQueue: [
             ...state.celebrationQueue,
-            { ...payload, id: crypto.randomUUID() },
+            { ...payload, id: safeRandomUuid() },
           ],
         })),
 
@@ -571,7 +631,7 @@ export const useRpgStore = create<RpgState>()(
         })),
 
       spawnParticle: (kind, amount, x, y) => {
-        const id = crypto.randomUUID();
+        const id = safeRandomUuid();
         set((state) => ({
           flyingParticles: [...state.flyingParticles, { id, kind, amount, x, y }],
         }));
@@ -672,6 +732,55 @@ export const useRpgStore = create<RpgState>()(
           }
           return { badges: Array.from(map.values()) };
         }),
+
+      hydrateSyncCollections: (payload) =>
+        set((state) => ({
+          dailyQuests: payload.daily_quests ?? state.dailyQuests,
+          activeBoss:
+            payload.active_boss !== undefined && payload.active_boss !== null
+              ? payload.active_boss
+              : state.activeBoss,
+          unopenedChests: payload.unopened_chests ?? state.unopenedChests,
+          badges: payload.badges ?? state.badges,
+        })),
+
+      resetToDefaults: () => {
+        if (moodTimer) {
+          window.clearTimeout(moodTimer);
+          moodTimer = null;
+        }
+        const today = getLocalIsoDate();
+        const weekKey = getWeekKey();
+        set({
+          hp: MAX_HP,
+          maxHp: MAX_HP,
+          energy: MAX_ENERGY,
+          maxEnergy: MAX_ENERGY,
+          isExhausted: false,
+          exhaustedRecoveryCount: 0,
+          xp: 0,
+          level: 1,
+          coins: 0,
+          repPlus: 0,
+          currentStreak: 0,
+          longestStreak: 0,
+          lastActiveDate: null,
+          freezesAvailable: 0,
+          comboCount: 0,
+          lastActionAtMs: 0,
+          dailyCoinsEarned: 0,
+          dailyCoinsDate: today,
+          bossShieldUntil: null,
+          dailyQuests: createDailyQuestsForDate(today),
+          unopenedChests: [],
+          activeBoss: createWeeklyBossForWeek(weekKey, 1),
+          bossParticipants: [],
+          badges: [],
+          celebrationQueue: [],
+          flyingParticles: [],
+          mascotMood: 'happy',
+        });
+      },
     }),
     {
       name: 'planape-rpg-v2',

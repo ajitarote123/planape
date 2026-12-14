@@ -13,18 +13,35 @@ class StreakService
      */
     public function recordActivity(User $user, ?Carbon $moment = null): array
     {
-        $today = $user->logicalDate($moment);
+        $effectiveMoment = $moment ? $moment->copy()->utc() : now()->utc();
+        if ($effectiveMoment->gt(now()->utc()->addMinutes(5))) {
+            $effectiveMoment = now()->utc();
+        }
+
+        $today = $user->logicalDate($effectiveMoment);
         $last = $user->last_active_date?->format('Y-m-d');
         $freezeUsed = false;
 
         if ($last === null) {
             $user->current_streak = 1;
             $user->combo_count = 1;
+            $user->last_active_date = $today;
         } elseif ($last === $today) {
             // Same logical day: keep streak, bump session/daily combo
             $user->combo_count = max(1, $user->combo_count + 1);
+            $user->last_active_date = $today;
         } else {
             $gapDays = Carbon::parse($last)->diffInDays(Carbon::parse($today), false);
+
+            if ($gapDays < 0) {
+                // Out-of-order older offline event: preserve newer streak & last_active_date
+                return [
+                    'logical_date' => $today,
+                    'current_streak' => $user->current_streak,
+                    'longest_streak' => $user->longest_streak,
+                    'freeze_used' => false,
+                ];
+            }
 
             if ($gapDays === 1) {
                 $user->current_streak = $user->current_streak + 1;
@@ -38,13 +55,13 @@ class StreakService
                 $user->current_streak = 1;
                 $user->combo_count = 1;
             }
+
+            $user->last_active_date = $today;
         }
 
         if ($user->current_streak > $user->longest_streak) {
             $user->longest_streak = $user->current_streak;
         }
-
-        $user->last_active_date = $today;
 
         return [
             'logical_date' => $today,

@@ -24,10 +24,35 @@ const firebaseConfig = {
 export const firebaseApp = initializeApp(firebaseConfig);
 export const firebaseAuth = getAuth(firebaseApp);
 
+export function hasFirebaseConfig(): boolean {
+  return Boolean(
+    typeof firebaseConfig.apiKey === 'string' &&
+      firebaseConfig.apiKey.trim().length > 0 &&
+      typeof firebaseConfig.appId === 'string' &&
+      firebaseConfig.appId.trim().length > 0,
+  );
+}
+
 const googleProvider = new GoogleAuthProvider();
 googleProvider.setCustomParameters({ prompt: 'select_account' });
 
+export async function waitForFirebaseAuthReady(): Promise<void> {
+  if (!hasFirebaseConfig()) return;
+  try {
+    if (typeof firebaseAuth.authStateReady === 'function') {
+      await firebaseAuth.authStateReady();
+    }
+  } catch {
+    // Ignore when Firebase Web key is absent or unavailable offline
+  }
+}
+
 export async function signInWithGoogle(): Promise<string> {
+  if (!hasFirebaseConfig()) {
+    throw new Error(
+      'Google Sign-In requires Firebase Web keys (VITE_FIREBASE_API_KEY) in this environment. Use Anonymous Encrypted Cloud Backup instead!',
+    );
+  }
   const credential = await signInWithPopup(firebaseAuth, googleProvider);
   return credential.user.getIdToken();
 }
@@ -40,6 +65,12 @@ export async function signInWithAppleEmail(
   if (!isAppleEmail(email)) {
     throw new Error(
       'Email & Password sign-in is strictly for Apple/iPhone emails (@icloud.com, @me.com, @mac.com, @privaterelay.appleid.com). Please use Google Sign-In instead.',
+    );
+  }
+
+  if (!hasFirebaseConfig()) {
+    throw new Error(
+      'Apple Email Sign-In requires Firebase Web keys (VITE_FIREBASE_API_KEY) in this environment. Use Anonymous Encrypted Cloud Backup instead!',
     );
   }
 
@@ -61,10 +92,12 @@ export async function signInWithAppleEmail(
 }
 
 export async function signOutFirebase(): Promise<void> {
+  if (!hasFirebaseConfig()) return;
   await firebaseSignOut(firebaseAuth);
 }
 
 export async function requestFcmPushToken(): Promise<string | null> {
+  if (!hasFirebaseConfig()) return null;
   const supported = await isSupported();
   if (!supported || typeof Notification === 'undefined') {
     return null;

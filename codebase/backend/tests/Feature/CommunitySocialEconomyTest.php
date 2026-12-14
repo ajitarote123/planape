@@ -180,4 +180,55 @@ class CommunitySocialEconomyTest extends TestCase
             'amount_coins' => 80,
         ])->assertStatus(422);
     }
+
+    public function test_case_insensitive_handles_feed_privacy_and_loan_overpayment_guard(): void
+    {
+        ['token' => $t1, 'user' => $u1] = $this->createUser('priv1', 4, 200, false);
+        ['token' => $t2, 'user' => $u2] = $this->createUser('priv2', 4, 200, true);
+
+        // Case-insensitive @HANDLE lookup on public profile and follow
+        $upperHandle = strtoupper($u2->handle);
+        $this->withToken($t1)->getJson("/api/v1/u/@{$upperHandle}")
+            ->assertOk()
+            ->assertJsonPath('handle', $u2->handle);
+
+        $this->withToken($t1)->postJson("/api/v1/community/follow/@{$upperHandle}")
+            ->assertOk()
+            ->assertJson(['following' => true]);
+
+        // Private followed user's donation is hidden from follower's feed when recipient/actor is private
+        $this->withToken($t2)->postJson("/api/v1/community/follow/@{$u1->handle}")->assertOk();
+        $this->withToken($t1)->postJson('/api/v1/community/donate', [
+            'recipient_handle' => "@{$upperHandle}",
+            'amount_coins' => 20,
+        ])->assertCreated();
+
+        $t2Feed = $this->withToken($t2)->getJson('/api/v1/community/feed')->assertOk()->json('feed');
+        $u1ItemsInT2Feed = collect($t2Feed)->where('actor.handle', $u1->handle)->all();
+        $this->assertEmpty($u1ItemsInT2Feed);
+
+        // Partial lend & overpayment guard on repay
+        $reqRes = $this->withToken($t1)->postJson('/api/v1/community/borrow-requests', [
+            'amount_coins' => 30,
+            'reason' => 'Need partial help',
+        ])->assertCreated();
+        $reqUuid = $reqRes->json('request.uuid');
+
+        $lendRes = $this->withToken($t2)->postJson("/api/v1/community/borrow-requests/{$reqUuid}/lend", [
+            'amount_coins' => 20,
+        ])->assertOk()
+            ->assertJsonPath('request.status', 'open')
+            ->assertJsonPath('request.remaining_coins', 10);
+
+        $loanUuid = $lendRes->json('loan.uuid');
+
+        // Cannot overpay beyond remaining debt (20)
+        $this->withToken($t1)->postJson("/api/v1/community/loans/{$loanUuid}/repay", [
+            'amount_coins' => 25,
+        ])->assertStatus(422);
+
+        // Non-borrower cannot repay someone else's loan
+        $this->withToken($t2)->postJson("/api/v1/community/loans/{$loanUuid}/repay")
+            ->assertNotFound();
+    }
 }

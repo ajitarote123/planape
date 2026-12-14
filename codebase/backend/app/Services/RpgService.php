@@ -150,33 +150,30 @@ class RpgService
 
     public function coinsEarnedToday(User $user): int
     {
-        $tz = $user->timezone ?: 'Asia/Kolkata';
-        $graceHours = (int) config('planape.rpg.night_owl_grace_hours', 2);
-        $logicalDate = $user->logicalDate();
+        return $this->coinsEarnedForLogicalDate($user, null);
+    }
 
-        try {
-            $dayStartUtc = Carbon::parse($logicalDate, $tz)->addHours($graceHours)->utc();
-        } catch (\Throwable) {
-            $dayStartUtc = Carbon::parse($logicalDate, 'Asia/Kolkata')->addHours($graceHours)->utc();
-        }
+    public function coinsEarnedForLogicalDate(User $user, ?Carbon $moment = null): int
+    {
+        $tz = $user->safeTimezone();
+        $graceHours = (int) config('planape.rpg.night_owl_grace_hours', 2);
+        $logicalDate = $user->logicalDate($moment);
+
+        $dayStartUtc = Carbon::parse($logicalDate, $tz)->addHours($graceHours)->utc();
+        $dayEndUtc = $dayStartUtc->copy()->addDay();
 
         return (int) GamificationEvent::where('user_id', $user->id)
             ->where('occurred_at', '>=', $dayStartUtc)
+            ->where('occurred_at', '<', $dayEndUtc)
             ->sum('coins_awarded');
     }
 
     public function currentWeekKey(User $user): string
     {
-        $tz = $user->timezone ?: 'Asia/Kolkata';
+        $tz = $user->safeTimezone();
         $graceHours = (int) config('planape.rpg.night_owl_grace_hours', 2);
 
-        try {
-            $dt = now()->setTimezone($tz);
-        } catch (\Throwable) {
-            $dt = now()->setTimezone('Asia/Kolkata');
-        }
-
-        return $dt->subHours($graceHours)->format('o-\WW');
+        return now()->setTimezone($tz)->subHours($graceHours)->format('o-\WW');
     }
 
     public function ensureDailyQuests(User $user, ?string $logicalDate = null): Collection
@@ -215,13 +212,20 @@ class RpgService
     {
         $weekKey = $this->currentWeekKey($user);
 
-        // Prefer active Co-Op boss if user is participating in one this week
-        $coopParticipation = BossParticipant::where('user_id', $user->id)
+        // Prefer active undefeated Co-Op boss (or latest Co-Op boss) if user is participating in one this week
+        $coopParticipations = BossParticipant::with('boss')
+            ->where('user_id', $user->id)
             ->whereHas('boss', fn ($q) => $q->where('week_key', $weekKey)->where('is_coop', true))
-            ->first();
+            ->orderByDesc('id')
+            ->get();
 
-        if ($coopParticipation && $coopParticipation->boss) {
-            return $coopParticipation->boss;
+        $activeCoop = $coopParticipations->first(fn (BossParticipant $bp) => $bp->boss && $bp->boss->defeated_at === null);
+        if ($activeCoop && $activeCoop->boss) {
+            return $activeCoop->boss;
+        }
+        $latestCoop = $coopParticipations->first(fn (BossParticipant $bp) => $bp->boss !== null);
+        if ($latestCoop && $latestCoop->boss) {
+            return $latestCoop->boss;
         }
 
         $soloBoss = WeeklyBoss::where('owner_user_id', $user->id)
@@ -261,7 +265,8 @@ class RpgService
             return ['damage_dealt' => 0, 'defeated' => false, 'chest' => null];
         }
 
-        $boss = $this->ensureActiveWeeklyBoss($user);
+        $bossRef = $this->ensureActiveWeeklyBoss($user);
+        $boss = WeeklyBoss::where('id', $bossRef->id)->lockForUpdate()->firstOrFail();
         if ($boss->defeated_at !== null || $boss->current_hp <= 0) {
             return ['damage_dealt' => 0, 'defeated' => false, 'chest' => null];
         }
@@ -314,88 +319,94 @@ class RpgService
      */
     public function processGamificationEvent(User $user, array $eventData): array
     {
-        $uuid = (string) ($eventData['uuid'] ?? '');
+        $uuid = Str::lower((string) ($eventData['uuid'] ?? ''));
         $eventType = (string) ($eventData['event_type'] ?? '');
-        $entityUuid = isset($eventData['entity_uuid']) ? (string) $eventData['entity_uuid'] : null;
+        $entityUuid = isset($eventData['entity_uuid']) ? Str::lower((string) $eventData['entity_uuid']) : null;
         $occurredAt = isset($eventData['occurred_at'])
-            ? Carbon::parse($eventData['occurred_at'])
-            : now();
+            ? Carbon::parse($eventData['occurred_at'])->utc()
+            : now()->utc();
+
+        if ($occurredAt->gt(now()->utc()->addMinutes(5))) {
+            $occurredAt = now()->utc();
+        }
 
         $rewardsMap = config('planape.rpg.event_rewards', []);
         if (! isset($rewardsMap[$eventType])) {
             throw new InvalidArgumentException("Unsupported gamification event type '{$eventType}'.");
         }
 
-        if ($uuid !== '' && GamificationEvent::where('uuid', $uuid)->exists()) {
-            return [
-                'processed' => false,
-                'duplicate' => true,
-                'coins_awarded' => 0,
-                'coins_auto_repaid' => 0,
-                'xp_awarded' => 0,
-                'boss_damage' => 0,
-                'leveled_up' => false,
-                'new_chests' => [],
-            ];
-        }
-
         return DB::transaction(function () use ($user, $uuid, $eventType, $entityUuid, $occurredAt, $rewardsMap) {
-            $user->refresh();
+            $lockedUser = User::where('id', $user->id)->lockForUpdate()->firstOrFail();
+
+            if ($uuid !== '' && GamificationEvent::where('uuid', $uuid)->lockForUpdate()->exists()) {
+                return [
+                    'processed' => false,
+                    'duplicate' => true,
+                    'coins_awarded' => 0,
+                    'coins_auto_repaid' => 0,
+                    'xp_awarded' => 0,
+                    'boss_damage' => 0,
+                    'leveled_up' => false,
+                    'new_chests' => [],
+                ];
+            }
+
             $base = $rewardsMap[$eventType];
 
             // Streak & session combo
-            $this->streaks->recordActivity($user, $occurredAt);
+            $this->streaks->recordActivity($lockedUser, $occurredAt);
 
             // Exhausted state disables combo multipliers and boss attacks
             $multiplier = 1.0;
-            if (! $user->is_exhausted) {
-                if ($user->combo_count >= 5) {
+            if (! $lockedUser->is_exhausted) {
+                if ($lockedUser->combo_count >= 5) {
                     $multiplier = 2.0;
-                } elseif ($user->combo_count >= 3) {
+                } elseif ($lockedUser->combo_count >= 3) {
                     $multiplier = 1.5;
                 }
             }
 
             $rawXp = (int) round($base['xp'] * $multiplier);
             $rawCoins = (int) round($base['coins'] * $multiplier);
-            $rawBossDamage = $user->is_exhausted ? 0 : (int) round($base['boss_damage'] * $multiplier);
+            $rawBossDamage = $lockedUser->is_exhausted ? 0 : (int) round($base['boss_damage'] * $multiplier);
 
             $dailyCap = (int) config('planape.rpg.daily_coin_cap', 300);
-            $earnedToday = $this->coinsEarnedToday($user);
-            $coinsAwarded = min($rawCoins, max(0, $dailyCap - $earnedToday));
+            $earnedOnDate = $this->coinsEarnedForLogicalDate($lockedUser, $occurredAt);
+            $coinsAwarded = min($rawCoins, max(0, $dailyCap - $earnedOnDate));
 
             // Energy restoration
             $maxEnergy = (int) config('planape.rpg.max_energy', 100);
-            $user->energy = min($maxEnergy, $user->energy + (int) ($base['energy'] ?? 5));
+            $lockedUser->energy = min($maxEnergy, $lockedUser->energy + (int) ($base['energy'] ?? 5));
 
             // Handle Exhausted recovery via completing 2 real tasks
-            if ($user->is_exhausted && $eventType === 'task_complete') {
-                $user->exhausted_recovery_count = $user->exhausted_recovery_count + 1;
+            if ($lockedUser->is_exhausted && $eventType === 'task_complete') {
+                $lockedUser->exhausted_recovery_count = $lockedUser->exhausted_recovery_count + 1;
                 $needed = (int) config('planape.rpg.exhausted_recovery_tasks', 2);
-                if ($user->exhausted_recovery_count >= $needed) {
-                    $user->hp = (int) config('planape.rpg.exhausted_recovery_hp', 25);
-                    $user->is_exhausted = false;
-                    $user->exhausted_recovery_count = 0;
+                if ($lockedUser->exhausted_recovery_count >= $needed) {
+                    $lockedUser->hp = (int) config('planape.rpg.exhausted_recovery_hp', 25);
+                    $lockedUser->is_exhausted = false;
+                    $lockedUser->exhausted_recovery_count = 0;
                 }
             }
 
             // Credit coins (with 25% auto-repay) and XP
-            $coinRes = $this->creditCoinsWithAutoRepay($user, $coinsAwarded);
-            $xpRes = $this->awardXpAndUpdateLevel($user, $rawXp);
+            $coinRes = $this->creditCoinsWithAutoRepay($lockedUser, $coinsAwarded);
+            $xpRes = $this->awardXpAndUpdateLevel($lockedUser, $rawXp);
             $newChests = $xpRes['new_chests'];
 
             // Boss attack
-            $bossRes = $this->applyBossDamage($user, $rawBossDamage);
+            $bossRes = $this->applyBossDamage($lockedUser, $rawBossDamage);
             if ($bossRes['chest'] !== null) {
                 $newChests[] = $bossRes['chest'];
             }
 
-            $user->save();
+            $lockedUser->save();
+            $user->refresh();
 
             // Persist idempotent ledger record
             GamificationEvent::create([
                 'uuid' => $uuid !== '' ? $uuid : (string) Str::uuid(),
-                'user_id' => $user->id,
+                'user_id' => $lockedUser->id,
                 'event_type' => $eventType,
                 'entity_uuid' => $entityUuid,
                 'coins_awarded' => $coinsAwarded,
@@ -405,7 +416,7 @@ class RpgService
             ]);
 
             // Update Daily Quest progress
-            $this->advanceDailyQuests($user, $eventType);
+            $this->advanceDailyQuests($lockedUser, $eventType);
 
             return [
                 'processed' => true,
@@ -468,6 +479,9 @@ class RpgService
 
             if ($itemKey === 'potion') {
                 $maxHp = (int) config('planape.rpg.max_hp', 100);
+                if ($lockedUser->hp >= $maxHp && ! $lockedUser->is_exhausted) {
+                    throw new \DomainException('Your Ape is already at full HP.');
+                }
                 $restore = (int) ($item['hp_restore'] ?? 35);
                 $lockedUser->hp = min($maxHp, $lockedUser->hp + $restore);
                 $lockedUser->is_exhausted = false;
@@ -479,6 +493,10 @@ class RpgService
                 }
                 $lockedUser->freezes_available = $lockedUser->freezes_available + 1;
             } elseif ($itemKey === 'boss_strike') {
+                $activeBoss = $this->ensureActiveWeeklyBoss($lockedUser);
+                if ($activeBoss->defeated_at !== null || $activeBoss->current_hp <= 0) {
+                    throw new \DomainException("This week's Boss has already been defeated!");
+                }
                 $dmg = (int) ($item['boss_damage'] ?? 45);
                 $bossRes = $this->applyBossDamage($lockedUser, $dmg);
                 if ($bossRes['chest'] !== null) {
@@ -496,16 +514,22 @@ class RpgService
                 $quests = $this->ensureDailyQuests($lockedUser);
                 /** @var DailyQuest|null $target */
                 $target = $questUuid
-                    ? $quests->firstWhere('uuid', $questUuid)
+                    ? $quests->firstWhere('uuid', Str::lower($questUuid))
                     : $quests->first(fn (DailyQuest $q) => $q->claimed_at === null && $q->progress_count < $q->target_count);
 
-                if (! $target || $target->claimed_at !== null) {
+                if (! $target || $target->claimed_at !== null || $target->progress_count >= $target->target_count) {
                     throw new \DomainException('No eligible unclaimed Daily Quest available to reroll.');
                 }
 
+                $existingTypes = $quests->pluck('quest_type')->all();
                 $pool = collect($this->questTemplates(true))
-                    ->filter(fn ($t) => $t['quest_type'] !== $target->quest_type)
+                    ->filter(fn ($t) => ! in_array($t['quest_type'], $existingTypes, true))
                     ->values();
+                if ($pool->isEmpty()) {
+                    $pool = collect($this->questTemplates(true))
+                        ->filter(fn ($t) => $t['quest_type'] !== $target->quest_type)
+                        ->values();
+                }
                 $replacement = $pool->get(random_int(0, max(0, $pool->count() - 1)));
 
                 $target->quest_type = $replacement['quest_type'];
@@ -589,6 +613,8 @@ class RpgService
                 'rpg' => $this->buildRpgSnapshot($lockedUser)['rpg'],
                 'new_chests' => $newChests,
                 'new_badges' => $eval['new_badges'],
+                'newly_unlocked_skins' => $eval['newly_unlocked_skins'],
+                'newly_unlocked_outfits' => $eval['newly_unlocked_outfits'],
             ];
         });
     }
@@ -642,6 +668,8 @@ class RpgService
                 'rpg' => $this->buildRpgSnapshot($lockedUser)['rpg'],
                 'new_chests' => $xpRes['new_chests'],
                 'new_badges' => $eval['new_badges'],
+                'newly_unlocked_skins' => $eval['newly_unlocked_skins'],
+                'newly_unlocked_outfits' => $eval['newly_unlocked_outfits'],
             ];
         });
     }
@@ -650,16 +678,11 @@ class RpgService
     {
         $weekKey = $this->currentWeekKey($user);
         $maxParticipants = (int) config('planape.social.max_coop_boss_participants', 5);
+        $cleanFriendHandle = $friendHandle !== null ? Str::lower(ltrim(trim($friendHandle), '@')) : '';
 
-        return DB::transaction(function () use ($user, $bossUuid, $friendHandle, $weekKey, $maxParticipants) {
-            if ($bossUuid) {
-                $boss = WeeklyBoss::where('uuid', $bossUuid)
-                    ->where('week_key', $weekKey)
-                    ->where('is_coop', true)
-                    ->whereNull('defeated_at')
-                    ->firstOrFail();
-            } elseif ($friendHandle) {
-                $friend = User::where('handle', ltrim($friendHandle, '@'))->firstOrFail();
+        return DB::transaction(function () use ($user, $bossUuid, $cleanFriendHandle, $weekKey, $maxParticipants) {
+            if ($cleanFriendHandle !== '') {
+                $friend = User::where('handle', $cleanFriendHandle)->firstOrFail();
                 $isMutual = Follow::where('follower_id', $user->id)->where('following_id', $friend->id)->exists()
                     && Follow::where('follower_id', $friend->id)->where('following_id', $user->id)->exists();
 
@@ -671,6 +694,7 @@ class RpgService
                     ->where('is_coop', true)
                     ->whereNull('defeated_at')
                     ->whereHas('participants', fn ($q) => $q->where('user_id', $friend->id))
+                    ->lockForUpdate()
                     ->first();
 
                 if (! $boss) {
@@ -680,12 +704,35 @@ class RpgService
                         ['damage_dealt' => 0]
                     );
                 }
+            } elseif ($bossUuid) {
+                $targetBoss = WeeklyBoss::where('uuid', Str::lower($bossUuid))
+                    ->where('week_key', $weekKey)
+                    ->whereNull('defeated_at')
+                    ->lockForUpdate()
+                    ->firstOrFail();
+
+                if ($targetBoss->is_coop) {
+                    $boss = $targetBoss;
+                } elseif ((int) $targetBoss->owner_user_id === (int) $user->id) {
+                    // Transition user's own Solo Weekly Boss into an active Co-Op raid
+                    $existing = BossParticipant::where('user_id', $user->id)
+                        ->whereHas('boss', fn ($q) => $q->where('week_key', $weekKey)->where('is_coop', true)->whereNull('defeated_at'))
+                        ->first();
+
+                    $boss = $existing?->boss
+                        ? WeeklyBoss::where('id', $existing->boss->id)->lockForUpdate()->firstOrFail()
+                        : $this->createCoopBoss($user, $weekKey);
+                } else {
+                    throw (new \Illuminate\Database\Eloquent\ModelNotFoundException())->setModel(WeeklyBoss::class);
+                }
             } else {
                 $existing = BossParticipant::where('user_id', $user->id)
                     ->whereHas('boss', fn ($q) => $q->where('week_key', $weekKey)->where('is_coop', true)->whereNull('defeated_at'))
                     ->first();
 
-                $boss = $existing?->boss ?? $this->createCoopBoss($user, $weekKey);
+                $boss = $existing?->boss
+                    ? WeeklyBoss::where('id', $existing->boss->id)->lockForUpdate()->firstOrFail()
+                    : $this->createCoopBoss($user, $weekKey);
             }
 
             $alreadyJoined = BossParticipant::where('boss_uuid', $boss->uuid)

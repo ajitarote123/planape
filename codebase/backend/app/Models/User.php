@@ -202,18 +202,33 @@ class User extends Authenticatable
     }
 
     /**
+     * Return a valid PHP DateTimeZone identifier (supporting BC aliases like Asia/Calcutta).
+     */
+    public function safeTimezone(): string
+    {
+        $tz = trim((string) $this->timezone);
+        if ($tz === '') {
+            return 'Asia/Kolkata';
+        }
+
+        try {
+            new \DateTimeZone($tz);
+
+            return $tz;
+        } catch (\Throwable) {
+            return 'Asia/Kolkata';
+        }
+    }
+
+    /**
      * PlanApe logical day in user's timezone respecting the 2:00 AM night-owl grace window.
      */
     public function logicalDate(?Carbon $moment = null): string
     {
-        $tz = $this->timezone ?: 'Asia/Kolkata';
+        $tz = $this->safeTimezone();
         $graceHours = (int) config('planape.rpg.night_owl_grace_hours', 2);
 
-        try {
-            $dt = ($moment ? $moment->copy() : now())->setTimezone($tz);
-        } catch (\Throwable) {
-            $dt = ($moment ? $moment->copy() : now())->setTimezone('Asia/Kolkata');
-        }
+        $dt = ($moment ? $moment->copy() : now())->setTimezone($tz);
 
         return $dt->subHours($graceHours)->toDateString();
     }

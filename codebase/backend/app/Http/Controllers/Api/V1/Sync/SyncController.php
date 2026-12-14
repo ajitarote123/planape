@@ -10,6 +10,7 @@ use App\Models\SavingsJar;
 use App\Models\SyncLog;
 use App\Models\Task;
 use App\Models\Transaction;
+use App\Models\User;
 use App\Services\BadgeEvaluatorService;
 use App\Services\ModuleService;
 use App\Services\RpgService;
@@ -18,6 +19,7 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use InvalidArgumentException;
 
@@ -70,6 +72,7 @@ class SyncController extends Controller
             'habit_logs.*.log_date' => ['required', 'date_format:Y-m-d'],
             'habit_logs.*.status' => ['sometimes', Rule::in(['done', 'rest'])],
             'habit_logs.*.completed_at' => ['nullable', 'date'],
+            'habit_logs.*.updated_at' => ['nullable', 'date'],
 
             'transactions' => ['sometimes', 'array', 'max:1000'],
             'transactions.*.uuid' => ['required', 'uuid'],
@@ -106,15 +109,23 @@ class SyncController extends Controller
             'gamification_events.*.occurred_at' => ['nullable', 'date'],
 
             'settings' => ['sometimes', 'array'],
+            'settings.color_mode' => ['sometimes', Rule::in(['light', 'dark', 'system'])],
+            'settings.sound_enabled' => ['sometimes', 'boolean'],
+            'settings.haptics_enabled' => ['sometimes', 'boolean'],
+            'settings.privacy_blur' => ['sometimes', 'boolean'],
+            'settings.currency' => ['sometimes', Rule::in(['INR', 'USD', 'EUR'])],
+            'settings.monthly_spend_limit_paise' => ['sometimes', 'nullable', 'integer', 'min:0'],
+            'settings.money_tier' => ['sometimes', 'integer', Rule::in([1, 2])],
+            'settings.today_power_up' => ['sometimes', 'boolean'],
+            'settings.power_up_hidden' => ['sometimes', 'boolean'],
+            'settings.notifications_enabled' => ['sometimes', 'boolean'],
             'unlocked_modules' => ['sometimes', 'array', 'max:20'],
             'unlocked_modules.*.slug' => ['required', 'string', 'max:40'],
             'unlocked_modules.*.unlocked_via' => ['nullable', 'string', 'max:32'],
         ]);
 
-        $serverTime = now();
-        $lastSyncedAt = isset($validated['last_synced_at'])
-            ? Carbon::parse($validated['last_synced_at'])
-            : null;
+        $serverTime = now()->utc();
+        $lastSyncedAt = $this->parseUtc($validated['last_synced_at'] ?? null);
 
         $conflicts = [];
         $pushedCount = 0;
@@ -138,13 +149,16 @@ class SyncController extends Controller
             &$syncSummary,
             &$newChests
         ) {
+            $lockedUser = User::where('id', $user->id)->lockForUpdate()->firstOrFail();
+
             // 1. E2EE Tasks LWW upsert
             foreach ($validated['tasks'] ?? [] as $item) {
                 $pushedCount++;
-                $clientUpdated = isset($item['updated_at']) ? Carbon::parse($item['updated_at']) : $serverTime;
-                $existing = Task::where('uuid', $item['uuid'])->first();
+                $uuid = Str::lower((string) $item['uuid']);
+                $clientUpdated = $this->parseUtc($item['updated_at'] ?? null) ?? $serverTime;
+                $existing = Task::where('uuid', $uuid)->first();
 
-                if ($existing && $existing->user_id !== $user->id) {
+                if ($existing && $existing->user_id !== $lockedUser->id) {
                     continue;
                 }
                 if ($existing && $existing->updated_at && $existing->updated_at->gt($clientUpdated)) {
@@ -156,32 +170,34 @@ class SyncController extends Controller
                     continue;
                 }
 
-                $model = $existing ?? new Task(['uuid' => $item['uuid'], 'user_id' => $user->id]);
+                $previousReminderAt = $existing?->reminder_at?->utc()->toIso8601String();
+                $model = $existing ?? new Task(['uuid' => $uuid, 'user_id' => $lockedUser->id]);
                 $model->ciphertext = $item['ciphertext'];
                 $model->encryption_iv = $item['encryption_iv'];
                 $model->status = $item['status'] ?? 'todo';
-                $model->due_at = isset($item['due_at']) ? Carbon::parse($item['due_at']) : null;
-                $model->reminder_at = isset($item['reminder_at']) ? Carbon::parse($item['reminder_at']) : null;
-                if ($existing && $existing->reminder_at?->toIso8601String() !== $model->reminder_at?->toIso8601String()) {
+                $model->due_at = $this->parseUtc($item['due_at'] ?? null);
+                $model->reminder_at = $this->parseUtc($item['reminder_at'] ?? null);
+                if ($existing && $previousReminderAt !== $model->reminder_at?->utc()->toIso8601String()) {
                     $model->reminder_sent_at = null;
                 }
                 $model->is_recurring = (bool) ($item['is_recurring'] ?? false);
                 $model->recurrence_rule = $item['recurrence_rule'] ?? null;
                 $model->sort_order = (int) ($item['sort_order'] ?? 0);
-                $model->completed_at = isset($item['completed_at']) ? Carbon::parse($item['completed_at']) : null;
-                $model->created_at = $model->created_at ?? (isset($item['created_at']) ? Carbon::parse($item['created_at']) : $clientUpdated);
+                $model->completed_at = $this->parseUtc($item['completed_at'] ?? null);
+                $model->created_at = $model->created_at ?? ($this->parseUtc($item['created_at'] ?? null) ?? $clientUpdated);
                 $model->updated_at = $clientUpdated;
-                $model->deleted_at = isset($item['deleted_at']) ? Carbon::parse($item['deleted_at']) : null;
+                $model->deleted_at = $this->parseUtc($item['deleted_at'] ?? null);
                 $model->save();
             }
 
             // 2. E2EE Habits LWW upsert
             foreach ($validated['habits'] ?? [] as $item) {
                 $pushedCount++;
-                $clientUpdated = isset($item['updated_at']) ? Carbon::parse($item['updated_at']) : $serverTime;
-                $existing = Habit::where('uuid', $item['uuid'])->first();
+                $uuid = Str::lower((string) $item['uuid']);
+                $clientUpdated = $this->parseUtc($item['updated_at'] ?? null) ?? $serverTime;
+                $existing = Habit::where('uuid', $uuid)->first();
 
-                if ($existing && $existing->user_id !== $user->id) {
+                if ($existing && $existing->user_id !== $lockedUser->id) {
                     continue;
                 }
                 if ($existing && $existing->updated_at && $existing->updated_at->gt($clientUpdated)) {
@@ -193,41 +209,64 @@ class SyncController extends Controller
                     continue;
                 }
 
-                $model = $existing ?? new Habit(['uuid' => $item['uuid'], 'user_id' => $user->id]);
+                $model = $existing ?? new Habit(['uuid' => $uuid, 'user_id' => $lockedUser->id]);
                 $model->ciphertext = $item['ciphertext'];
                 $model->encryption_iv = $item['encryption_iv'];
                 $model->current_streak = (int) ($item['current_streak'] ?? 0);
                 $model->longest_streak = (int) ($item['longest_streak'] ?? 0);
-                $model->archived_at = isset($item['archived_at']) ? Carbon::parse($item['archived_at']) : null;
-                $model->created_at = $model->created_at ?? (isset($item['created_at']) ? Carbon::parse($item['created_at']) : $clientUpdated);
+                $model->archived_at = $this->parseUtc($item['archived_at'] ?? null);
+                $model->created_at = $model->created_at ?? ($this->parseUtc($item['created_at'] ?? null) ?? $clientUpdated);
                 $model->updated_at = $clientUpdated;
-                $model->deleted_at = isset($item['deleted_at']) ? Carbon::parse($item['deleted_at']) : null;
+                $model->deleted_at = $this->parseUtc($item['deleted_at'] ?? null);
                 $model->save();
             }
 
-            // 3. Habit Logs (keyed by unique [habit_uuid, log_date])
+            // 3. Habit Logs (keyed by unique [habit_uuid, log_date] and unique uuid)
             foreach ($validated['habit_logs'] ?? [] as $item) {
                 $pushedCount++;
-                $existing = HabitLog::where('habit_uuid', $item['habit_uuid'])
-                    ->whereDate('log_date', $item['log_date'])
-                    ->first();
+                $logUuid = Str::lower((string) $item['uuid']);
+                $habitUuid = Str::lower((string) $item['habit_uuid']);
 
-                if ($existing && $existing->user_id !== $user->id) {
+                if (Habit::where('uuid', $habitUuid)->where('user_id', '!=', $lockedUser->id)->exists()) {
                     continue;
                 }
 
+                $byUuid = HabitLog::where('uuid', $logUuid)->first();
+                $byComposite = HabitLog::where('habit_uuid', $habitUuid)
+                    ->whereDate('log_date', $item['log_date'])
+                    ->first();
+
+                if (($byUuid && $byUuid->user_id !== $lockedUser->id) || ($byComposite && $byComposite->user_id !== $lockedUser->id)) {
+                    continue;
+                }
+
+                $existing = $byComposite ?? $byUuid;
+                $clientUpdated = $this->parseUtc($item['updated_at'] ?? null);
+
+                if ($existing && $clientUpdated && $existing->updated_at && $existing->updated_at->gt($clientUpdated)) {
+                    $conflicts[] = [
+                        'entity_type' => 'habit_log',
+                        'uuid' => $existing->uuid,
+                        'server_record' => $existing->toSyncArray(),
+                    ];
+                    continue;
+                }
+
+                $completedAt = $this->parseUtc($item['completed_at'] ?? null) ?? $serverTime;
+
                 if ($existing) {
+                    $existing->log_date = $item['log_date'];
                     $existing->status = $item['status'] ?? 'done';
-                    $existing->completed_at = isset($item['completed_at']) ? Carbon::parse($item['completed_at']) : now();
+                    $existing->completed_at = $completedAt;
                     $existing->save();
                 } else {
                     HabitLog::create([
-                        'uuid' => $item['uuid'],
-                        'habit_uuid' => $item['habit_uuid'],
-                        'user_id' => $user->id,
+                        'uuid' => $logUuid,
+                        'habit_uuid' => $habitUuid,
+                        'user_id' => $lockedUser->id,
                         'log_date' => $item['log_date'],
                         'status' => $item['status'] ?? 'done',
-                        'completed_at' => isset($item['completed_at']) ? Carbon::parse($item['completed_at']) : now(),
+                        'completed_at' => $completedAt,
                     ]);
                 }
             }
@@ -235,10 +274,11 @@ class SyncController extends Controller
             // 4. E2EE Transactions LWW upsert
             foreach ($validated['transactions'] ?? [] as $item) {
                 $pushedCount++;
-                $clientUpdated = isset($item['updated_at']) ? Carbon::parse($item['updated_at']) : $serverTime;
-                $existing = Transaction::where('uuid', $item['uuid'])->first();
+                $uuid = Str::lower((string) $item['uuid']);
+                $clientUpdated = $this->parseUtc($item['updated_at'] ?? null) ?? $serverTime;
+                $existing = Transaction::where('uuid', $uuid)->first();
 
-                if ($existing && $existing->user_id !== $user->id) {
+                if ($existing && $existing->user_id !== $lockedUser->id) {
                     continue;
                 }
                 if ($existing && $existing->updated_at && $existing->updated_at->gt($clientUpdated)) {
@@ -250,24 +290,25 @@ class SyncController extends Controller
                     continue;
                 }
 
-                $model = $existing ?? new Transaction(['uuid' => $item['uuid'], 'user_id' => $user->id]);
+                $model = $existing ?? new Transaction(['uuid' => $uuid, 'user_id' => $lockedUser->id]);
                 $model->ciphertext = $item['ciphertext'];
                 $model->encryption_iv = $item['encryption_iv'];
                 $model->type = $item['type'] ?? 'expense';
-                $model->transacted_at = Carbon::parse($item['transacted_at']);
-                $model->created_at = $model->created_at ?? (isset($item['created_at']) ? Carbon::parse($item['created_at']) : $clientUpdated);
+                $model->transacted_at = $this->parseUtc($item['transacted_at']) ?? $serverTime;
+                $model->created_at = $model->created_at ?? ($this->parseUtc($item['created_at'] ?? null) ?? $clientUpdated);
                 $model->updated_at = $clientUpdated;
-                $model->deleted_at = isset($item['deleted_at']) ? Carbon::parse($item['deleted_at']) : null;
+                $model->deleted_at = $this->parseUtc($item['deleted_at'] ?? null);
                 $model->save();
             }
 
             // 5. E2EE Budgets LWW upsert
             foreach ($validated['budgets'] ?? [] as $item) {
                 $pushedCount++;
-                $clientUpdated = isset($item['updated_at']) ? Carbon::parse($item['updated_at']) : $serverTime;
-                $existing = Budget::where('uuid', $item['uuid'])->first();
+                $uuid = Str::lower((string) $item['uuid']);
+                $clientUpdated = $this->parseUtc($item['updated_at'] ?? null) ?? $serverTime;
+                $existing = Budget::where('uuid', $uuid)->first();
 
-                if ($existing && $existing->user_id !== $user->id) {
+                if ($existing && $existing->user_id !== $lockedUser->id) {
                     continue;
                 }
                 if ($existing && $existing->updated_at && $existing->updated_at->gt($clientUpdated)) {
@@ -279,26 +320,27 @@ class SyncController extends Controller
                     continue;
                 }
 
-                $model = $existing ?? new Budget(['uuid' => $item['uuid'], 'user_id' => $user->id]);
+                $model = $existing ?? new Budget(['uuid' => $uuid, 'user_id' => $lockedUser->id]);
                 $model->ciphertext = $item['ciphertext'];
                 $model->encryption_iv = $item['encryption_iv'];
                 $model->month_year = $item['month_year'];
                 if (array_key_exists('alert_80_sent_at', $item)) {
-                    $model->alert_80_sent_at = $item['alert_80_sent_at'] ? Carbon::parse($item['alert_80_sent_at']) : null;
+                    $model->alert_80_sent_at = $this->parseUtc($item['alert_80_sent_at']);
                 }
-                $model->created_at = $model->created_at ?? (isset($item['created_at']) ? Carbon::parse($item['created_at']) : $clientUpdated);
+                $model->created_at = $model->created_at ?? ($this->parseUtc($item['created_at'] ?? null) ?? $clientUpdated);
                 $model->updated_at = $clientUpdated;
-                $model->deleted_at = isset($item['deleted_at']) ? Carbon::parse($item['deleted_at']) : null;
+                $model->deleted_at = $this->parseUtc($item['deleted_at'] ?? null);
                 $model->save();
             }
 
             // 6. E2EE Savings Jars LWW upsert
             foreach ($validated['savings_jars'] ?? [] as $item) {
                 $pushedCount++;
-                $clientUpdated = isset($item['updated_at']) ? Carbon::parse($item['updated_at']) : $serverTime;
-                $existing = SavingsJar::where('uuid', $item['uuid'])->first();
+                $uuid = Str::lower((string) $item['uuid']);
+                $clientUpdated = $this->parseUtc($item['updated_at'] ?? null) ?? $serverTime;
+                $existing = SavingsJar::where('uuid', $uuid)->first();
 
-                if ($existing && $existing->user_id !== $user->id) {
+                if ($existing && $existing->user_id !== $lockedUser->id) {
                     continue;
                 }
                 if ($existing && $existing->updated_at && $existing->updated_at->gt($clientUpdated)) {
@@ -310,18 +352,18 @@ class SyncController extends Controller
                     continue;
                 }
 
-                $model = $existing ?? new SavingsJar(['uuid' => $item['uuid'], 'user_id' => $user->id]);
+                $model = $existing ?? new SavingsJar(['uuid' => $uuid, 'user_id' => $lockedUser->id]);
                 $model->ciphertext = $item['ciphertext'];
                 $model->encryption_iv = $item['encryption_iv'];
-                $model->created_at = $model->created_at ?? (isset($item['created_at']) ? Carbon::parse($item['created_at']) : $clientUpdated);
+                $model->created_at = $model->created_at ?? ($this->parseUtc($item['created_at'] ?? null) ?? $clientUpdated);
                 $model->updated_at = $clientUpdated;
-                $model->deleted_at = isset($item['deleted_at']) ? Carbon::parse($item['deleted_at']) : null;
+                $model->deleted_at = $this->parseUtc($item['deleted_at'] ?? null);
                 $model->save();
             }
 
             // 7. Optional partial settings merge (non-cosmetic preferences only)
             if (! empty($validated['settings']) && is_array($validated['settings'])) {
-                $settings = $user->settings()->first();
+                $settings = $lockedUser->settings()->first();
                 if ($settings) {
                     $allowed = [
                         'color_mode', 'sound_enabled', 'haptics_enabled', 'privacy_blur',
@@ -341,7 +383,7 @@ class SyncController extends Controller
             foreach ($validated['unlocked_modules'] ?? [] as $mod) {
                 $via = $mod['unlocked_via'] ?? 'sync_restore';
                 try {
-                    $unlockRes = $this->modules->unlock($user, $mod['slug'], $via);
+                    $unlockRes = $this->modules->unlock($lockedUser, $mod['slug'], $via);
                     foreach ($unlockRes['new_chests'] as $chest) {
                         $newChests[] = $chest;
                     }
@@ -353,7 +395,11 @@ class SyncController extends Controller
             // 9. Idempotent server-validated gamification events
             foreach ($validated['gamification_events'] ?? [] as $event) {
                 try {
-                    $res = $this->rpg->processGamificationEvent($user, $event);
+                    $event['uuid'] = Str::lower((string) $event['uuid']);
+                    if (! empty($event['entity_uuid'])) {
+                        $event['entity_uuid'] = Str::lower((string) $event['entity_uuid']);
+                    }
+                    $res = $this->rpg->processGamificationEvent($lockedUser, $event);
                 } catch (InvalidArgumentException) {
                     continue;
                 }
@@ -442,5 +488,14 @@ class SyncController extends Controller
             'newly_unlocked_skins' => $badgeEval['newly_unlocked_skins'],
             'newly_unlocked_outfits' => $badgeEval['newly_unlocked_outfits'],
         ]);
+    }
+
+    private function parseUtc(?string $value): ?Carbon
+    {
+        if ($value === null || trim($value) === '') {
+            return null;
+        }
+
+        return Carbon::parse($value)->utc();
     }
 }

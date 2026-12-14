@@ -34,6 +34,7 @@ import { userApi } from '@/lib/api';
 import { cn } from '@/lib/cn';
 import { db } from '@/lib/db';
 import { getCurrentMonthYear } from '@/lib/format';
+import { syncWithCloud } from '@/lib/sync';
 import { useAuthStore } from '@/store/authStore';
 import { useMoneyStore } from '@/store/moneyStore';
 import { useProgressionStore } from '@/store/progressionStore';
@@ -139,19 +140,42 @@ export function JourneyInsightsTab() {
       .sort((a, b) => b.paise - a.paise);
   }, [transactions]);
 
-  const handleEquipSkin = (skinId: SkinId) => {
+  const handleEquipSkin = async (skinId: SkinId) => {
+    const prevSkin = activeSkin;
     setActiveSkin(skinId);
     toast.success('Skin equipped!');
     if (isCloudBacked) {
-      void userApi.updateProfile({ active_skin: skinId }).catch(() => {});
+      try {
+        await userApi.updateProfile({ active_skin: skinId });
+      } catch {
+        // Sync first in case newly earned skin hasn't been synced to server yet
+        await syncWithCloud();
+        try {
+          await userApi.updateProfile({ active_skin: skinId });
+        } catch (err) {
+          setActiveSkin(prevSkin);
+          toast.error(err instanceof Error ? err.message : 'Could not equip skin on server.');
+        }
+      }
     }
   };
 
-  const handleEquipOutfit = (outfitId: OutfitId) => {
+  const handleEquipOutfit = async (outfitId: OutfitId) => {
+    const prevOutfit = activeOutfit;
     setActiveOutfit(outfitId);
     toast.success('Ape outfit equipped!');
     if (isCloudBacked) {
-      void userApi.updateProfile({ active_outfit: outfitId }).catch(() => {});
+      try {
+        await userApi.updateProfile({ active_outfit: outfitId });
+      } catch {
+        await syncWithCloud();
+        try {
+          await userApi.updateProfile({ active_outfit: outfitId });
+        } catch (err) {
+          setActiveOutfit(prevOutfit);
+          toast.error(err instanceof Error ? err.message : 'Could not equip outfit on server.');
+        }
+      }
     }
   };
 
@@ -532,7 +556,7 @@ export function JourneyInsightsTab() {
                     <button
                       type="button"
                       disabled={equipped}
-                      onClick={() => handleEquipSkin(skin.id)}
+                      onClick={() => void handleEquipSkin(skin.id)}
                       className={cn(
                         'shrink-0 rounded-xl px-3 py-1.5 text-xs font-extrabold',
                         equipped
@@ -595,7 +619,7 @@ export function JourneyInsightsTab() {
                       <button
                         type="button"
                         disabled={equipped}
-                        onClick={() => handleEquipOutfit(outfit.id)}
+                        onClick={() => void handleEquipOutfit(outfit.id)}
                         className={cn(
                           'shrink-0 rounded-xl px-3 py-1 text-xs font-extrabold',
                           equipped

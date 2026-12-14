@@ -1,4 +1,5 @@
 import Dexie, { type Table } from 'dexie';
+import { safeRandomUuid } from './crypto';
 import type {
   BudgetItem,
   EncryptedEnvelope,
@@ -151,7 +152,7 @@ export async function seedDayOneStarterTasksIfFresh(): Promise<boolean> {
       const now = new Date().toISOString();
       const starterTasks: TaskItem[] = [
         {
-          uuid: crypto.randomUUID(),
+          uuid: safeRandomUuid(),
           title: 'Check off your first win',
           status: 'todo',
           priority: 'normal',
@@ -169,7 +170,7 @@ export async function seedDayOneStarterTasksIfFresh(): Promise<boolean> {
           deleted_at: null,
         },
         {
-          uuid: crypto.randomUUID(),
+          uuid: safeRandomUuid(),
           title: 'Add one thing you want to get done today',
           status: 'todo',
           priority: 'normal',

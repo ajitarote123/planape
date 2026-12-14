@@ -2,6 +2,7 @@ import { EyeOff, Zap } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { getSanctumToken, userApi } from '@/lib/api';
 import { cn } from '@/lib/cn';
+import { markSettingsDirty } from '@/lib/sync';
 import { useProgressionStore } from '@/store/progressionStore';
 
 export function PowerUpFab() {
@@ -18,7 +19,11 @@ export function PowerUpFab() {
 
   const syncFlag = (patch: { today_power_up?: boolean; power_up_hidden?: boolean }) => {
     if (getSanctumToken()) {
-      void userApi.updateProfile(patch).catch(() => {});
+      void userApi.updateProfile(patch).catch(() => {
+        markSettingsDirty();
+      });
+    } else {
+      markSettingsDirty();
     }
   };
 

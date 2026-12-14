@@ -1,4 +1,5 @@
 import { addDays, addMonths, addWeeks, format, parseISO } from 'date-fns';
+import { safeRandomUuid } from '@/lib/crypto';
 import { getLocalIsoDate } from '@/lib/format';
 import type { TaskItem } from '@/types';
 
@@ -75,7 +76,7 @@ export function buildNextRecurringTask(task: TaskItem): TaskItem | null {
 
   const stamp = now.toISOString();
   return {
-    uuid: crypto.randomUUID(),
+    uuid: safeRandomUuid(),
     title: task.title,
     notes: task.notes,
     status: 'todo',
@@ -83,7 +84,7 @@ export function buildNextRecurringTask(task: TaskItem): TaskItem | null {
     is_top_focus: false,
     subtasks: (task.subtasks ?? []).map((st) => ({
       ...st,
-      id: crypto.randomUUID(),
+      id: safeRandomUuid(),
       done: false,
     })),
     due_at: nextDue.toISOString(),

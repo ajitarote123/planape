@@ -1,4 +1,5 @@
 import { format } from 'date-fns';
+import { downloadBlobFile } from '@/lib/backupFile';
 import type { TransactionItem } from '@/types';
 
 function escapeCsvCell(value: string | number | boolean | null | undefined): string {
@@ -46,13 +47,9 @@ export function exportTransactionsCsv(
 
   // UTF-8 BOM ensures ₹ symbol and category text open cleanly in Excel & Google Sheets
   const csvContent = `\uFEFF${[headers.join(','), ...rows].join('\r\n')}`;
-  const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
-  const url = URL.createObjectURL(blob);
-  const link = document.createElement('a');
-  link.href = url;
-  link.download = `${filenamePrefix}-${format(new Date(), 'yyyy-MM-dd')}.csv`;
-  document.body.appendChild(link);
-  link.click();
-  document.body.removeChild(link);
-  URL.revokeObjectURL(url);
+  downloadBlobFile(
+    csvContent,
+    `${filenamePrefix}-${format(new Date(), 'yyyy-MM-dd')}.csv`,
+    'text/csv;charset=utf-8;',
+  );
 }

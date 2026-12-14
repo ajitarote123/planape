@@ -6,6 +6,7 @@ import { CURRENCY_OPTIONS } from '@/constants/categories';
 import { userApi } from '@/lib/api';
 import { cn } from '@/lib/cn';
 import { parseMajorToPaise } from '@/lib/format';
+import { markSettingsDirty } from '@/lib/sync';
 import { useAuthStore } from '@/store/authStore';
 import { useMoneyStore } from '@/store/moneyStore';
 
@@ -46,7 +47,11 @@ export function MoneyMonthlyCapBar({ spentPaise, monthLabel }: MoneyMonthlyCapBa
     setEditing(false);
     toast.success('Monthly spend limit updated');
     if (isCloudBacked) {
-      void userApi.updateProfile({ monthly_spend_limit_paise: nextPaise }).catch(() => {});
+      void userApi.updateProfile({ monthly_spend_limit_paise: nextPaise }).catch(() => {
+        markSettingsDirty();
+      });
+    } else {
+      markSettingsDirty();
     }
   };
 
@@ -54,7 +59,11 @@ export function MoneyMonthlyCapBar({ spentPaise, monthLabel }: MoneyMonthlyCapBa
     const nextBlur = !privacyBlur;
     togglePrivacyBlur();
     if (isCloudBacked) {
-      void userApi.updateProfile({ privacy_blur: nextBlur }).catch(() => {});
+      void userApi.updateProfile({ privacy_blur: nextBlur }).catch(() => {
+        markSettingsDirty();
+      });
+    } else {
+      markSettingsDirty();
     }
   };
 
@@ -112,7 +121,7 @@ export function MoneyMonthlyCapBar({ spentPaise, monthLabel }: MoneyMonthlyCapBa
             <input
               type="number"
               min="1"
-              step="100"
+              step="any"
               value={draftMajor}
               onChange={(e) => setDraftMajor(e.target.value)}
               onKeyDown={(e) => {

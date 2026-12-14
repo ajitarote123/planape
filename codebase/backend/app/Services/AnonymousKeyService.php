@@ -28,15 +28,24 @@ class AnonymousKeyService
 
         if (str_contains($trimmed, 'BEGIN PUBLIC KEY')) {
             $resource = @openssl_pkey_get_public($trimmed);
+            $this->drainOpenSslErrors();
             if ($resource === false) {
                 throw new InvalidArgumentException('Invalid ECDSA SPKI PEM public key.');
             }
 
-            return $trimmed;
+            $body = preg_replace('/-----BEGIN PUBLIC KEY-----|-----END PUBLIC KEY-----|\s+/', '', $trimmed);
+            $der = base64_decode((string) $body, true);
+            if ($der !== false && strlen($der) >= 32) {
+                return "-----BEGIN PUBLIC KEY-----\n"
+                    .chunk_split(base64_encode($der), 64, "\n")
+                    ."-----END PUBLIC KEY-----";
+            }
+
+            return str_replace(["\r\n", "\r"], "\n", $trimmed);
         }
 
         $cleanBase64 = preg_replace('/\s+/', '', $trimmed);
-        $der = base64_decode((string) $cleanBase64, true);
+        $der = $this->decodeBase64Flexible((string) $cleanBase64);
         if ($der === false || strlen($der) < 32) {
             throw new InvalidArgumentException('Invalid base64 SPKI public key.');
         }
@@ -45,7 +54,9 @@ class AnonymousKeyService
             .chunk_split(base64_encode($der), 64, "\n")
             ."-----END PUBLIC KEY-----";
 
-        if (@openssl_pkey_get_public($pem) === false) {
+        $resource = @openssl_pkey_get_public($pem);
+        $this->drainOpenSslErrors();
+        if ($resource === false) {
             throw new InvalidArgumentException('Provided SPKI public key could not be parsed.');
         }
 
@@ -61,7 +72,7 @@ class AnonymousKeyService
         if (str_starts_with($storedPublicKey, 'hmac:')) {
             $secret = substr($storedPublicKey, 5);
             $expected = hash_hmac('sha256', $challenge, $secret, true);
-            $decoded = base64_decode($base64Signature, true);
+            $decoded = $this->decodeBase64Flexible($base64Signature);
             if ($decoded === false) {
                 return hash_equals(bin2hex($expected), strtolower($base64Signature));
             }
@@ -69,7 +80,7 @@ class AnonymousKeyService
             return hash_equals($expected, $decoded);
         }
 
-        $rawSig = base64_decode($base64Signature, true);
+        $rawSig = $this->decodeBase64Flexible($base64Signature);
         if ($rawSig === false || $rawSig === '') {
             return false;
         }
@@ -78,6 +89,7 @@ class AnonymousKeyService
 
         // Try direct ASN.1 DER verification first
         $verified = @openssl_verify($challenge, $rawSig, $pem, OPENSSL_ALGO_SHA256);
+        $this->drainOpenSslErrors();
         if ($verified === 1) {
             return true;
         }
@@ -85,10 +97,42 @@ class AnonymousKeyService
         // Fallback: WebCrypto ECDSA produces 64-byte IEEE P1363 (r || s)
         if (strlen($rawSig) === 64) {
             $derSig = $this->p1363ToDer($rawSig);
-            return @openssl_verify($challenge, $derSig, $pem, OPENSSL_ALGO_SHA256) === 1;
+            $p1363Verified = @openssl_verify($challenge, $derSig, $pem, OPENSSL_ALGO_SHA256) === 1;
+            $this->drainOpenSslErrors();
+
+            return $p1363Verified;
         }
 
         return false;
+    }
+
+    private function decodeBase64Flexible(string $value): string|false
+    {
+        $clean = preg_replace('/\s+/', '', $value) ?? '';
+        if ($clean === '') {
+            return false;
+        }
+
+        $strict = base64_decode($clean, true);
+        if ($strict !== false) {
+            return $strict;
+        }
+
+        if (preg_match('/^[A-Za-z0-9\-_]+=*$/', $clean) === 1) {
+            $std = strtr($clean, '-_', '+/');
+            $padLen = (4 - (strlen($std) % 4)) % 4;
+
+            return base64_decode($std.str_repeat('=', $padLen), true);
+        }
+
+        return false;
+    }
+
+    private function drainOpenSslErrors(): void
+    {
+        while (openssl_error_string() !== false) {
+            // Drain queued OpenSSL errors so they do not leak into subsequent calls
+        }
     }
 
     private function p1363ToDer(string $rawSig): string

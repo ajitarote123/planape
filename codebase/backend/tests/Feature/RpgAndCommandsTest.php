@@ -139,6 +139,36 @@ class RpgAndCommandsTest extends TestCase
         ])->assertOk();
 
         $this->assertCount(2, $coop2->json('boss_participants'));
+
+        // User3 on a Solo boss can switch to Co-Op even when sending their own solo boss_uuid (or both boss_uuid + friend_handle)
+        ['token' => $token3, 'user' => $user3] = $this->createAnonUser('hero3');
+        $solo3 = $this->withToken($token3)->getJson('/api/v1/rpg')->assertOk();
+        $solo3Uuid = $solo3->json('active_boss.uuid');
+        $this->assertFalse($solo3->json('active_boss.is_coop'));
+
+        // Passing another user's solo boss_uuid without friend_handle remains 404
+        $this->withToken($token2)->postJson('/api/v1/rpg/boss/coop-join', [
+            'boss_uuid' => $solo3Uuid,
+        ])->assertNotFound();
+
+        // Passing own solo boss_uuid + mutual friend_handle prioritizes friend_handle and joins friend's Co-Op boss
+        $this->withToken($token1)->postJson("/api/v1/community/follow/{$user3->handle}")->assertOk();
+        $this->withToken($token3)->postJson("/api/v1/community/follow/{$user1->handle}")->assertOk();
+
+        $joinFriend = $this->withToken($token3)->postJson('/api/v1/rpg/boss/coop-join', [
+            'boss_uuid' => $solo3Uuid,
+            'friend_handle' => $user1->handle,
+        ])->assertOk();
+        $this->assertSame($coopBossUuid, $joinFriend->json('active_boss.uuid'));
+        $this->assertCount(3, $joinFriend->json('boss_participants'));
+
+        // Passing own solo boss_uuid alone transitions cleanly to a new Co-Op boss
+        ['token' => $token4] = $this->createAnonUser('hero4');
+        $solo4 = $this->withToken($token4)->getJson('/api/v1/rpg')->assertOk();
+        $solo4Res = $this->withToken($token4)->postJson('/api/v1/rpg/boss/coop-join', [
+            'boss_uuid' => $solo4->json('active_boss.uuid'),
+        ])->assertOk();
+        $this->assertTrue($solo4Res->json('active_boss.is_coop'));
     }
 
     public function test_nightly_rollover_exhausted_recovery_and_console_notifications(): void
@@ -235,5 +265,42 @@ class RpgAndCommandsTest extends TestCase
 
         // Open chest untouched assertion to keep RewardChest imported cleanly
         $this->assertGreaterThanOrEqual(0, RewardChest::count());
+    }
+
+    public function test_rpg_item_guards_and_notification_missing_credentials_fallback(): void
+    {
+        ['token' => $token, 'user' => $user] = $this->createAnonUser('guards');
+        $user->coins = 300;
+        $user->hp = 100;
+        $user->is_exhausted = false;
+        $user->save();
+
+        // Cannot waste Healing Potion when already at full HP
+        $this->withToken($token)->postJson('/api/v1/rpg/use-item', ['item' => 'potion'])
+            ->assertStatus(422);
+
+        // Defeat Weekly Boss, then verify Boss Strike cannot waste coins on already-defeated Boss
+        $rpg = $this->withToken($token)->getJson('/api/v1/rpg')->assertOk();
+        $boss = WeeklyBoss::where('uuid', $rpg->json('active_boss.uuid'))->firstOrFail();
+        $boss->current_hp = 0;
+        $boss->defeated_at = now();
+        $boss->save();
+
+        $this->withToken($token)->postJson('/api/v1/rpg/use-item', ['item' => 'boss_strike'])
+            ->assertStatus(422);
+        $this->assertSame(300, $user->fresh()->coins);
+
+        // NotificationService skips cleanly when Firebase credentials file does not exist and preserves FCM tokens
+        FcmToken::create([
+            'user_id' => $user->id,
+            'token' => 'keep-this-token-safe-123456',
+            'token_hash' => hash('sha256', 'keep-this-token-safe-123456'),
+            'platform' => 'web',
+        ]);
+
+        config(['firebase.projects.app.credentials' => '/nonexistent/path/firebase-adminsdk.json']);
+        $sent = app(NotificationService::class)->sendToUser($user->fresh('settings'), 'Title', 'Body');
+        $this->assertSame(0, $sent);
+        $this->assertSame(1, FcmToken::where('user_id', $user->id)->count());
     }
 }

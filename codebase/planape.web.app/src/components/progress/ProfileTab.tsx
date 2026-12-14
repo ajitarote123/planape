@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import {
   Check,
   Copy,
@@ -16,6 +16,7 @@ import { PlanApeMascot } from '@/components/mascot/PlanApeMascot';
 import { BADGE_CATALOG } from '@/constants/rpg';
 import { userApi } from '@/lib/api';
 import { cn } from '@/lib/cn';
+import { copyTextToClipboard } from '@/lib/format';
 import { useAuthStore } from '@/store/authStore';
 import { useRpgStore } from '@/store/rpgStore';
 import { useThemeStore } from '@/store/themeStore';
@@ -46,6 +47,11 @@ export function ProfileTab() {
   const [saving, setSaving] = useState(false);
   const [copiedLink, setCopiedLink] = useState(false);
 
+  useEffect(() => {
+    setNameInput(user.name);
+    setHandleInput(user.handle);
+  }, [user.name, user.handle]);
+
   const cleanHandle = (user.handle || 'local-ape').replace(/^@/, '');
   const shareUrl =
     typeof window !== 'undefined'
@@ -56,12 +62,12 @@ export function ProfileTab() {
   const unlockedBadgeCount = badges.filter((b) => b.unlocked_at).length;
 
   const handleCopyLink = async () => {
-    try {
-      await navigator.clipboard.writeText(shareUrl);
+    const ok = await copyTextToClipboard(shareUrl);
+    if (ok) {
       setCopiedLink(true);
       toast.success('Profile link copied!');
       window.setTimeout(() => setCopiedLink(false), 2000);
-    } catch {
+    } else {
       toast.error('Could not copy link.');
     }
   };
@@ -145,10 +151,10 @@ export function ProfileTab() {
       `✨ ${repPlus} Rep+ (${getRepRankLabel(repPlus)}) · 🏆 ${unlockedBadgeCount} Badges`,
       shareUrl,
     ].join('\n');
-    try {
-      await navigator.clipboard.writeText(summary);
+    const ok = await copyTextToClipboard(summary);
+    if (ok) {
       toast.success('Progress card copied!');
-    } catch {
+    } else {
       toast.error('Copy failed');
     }
   };

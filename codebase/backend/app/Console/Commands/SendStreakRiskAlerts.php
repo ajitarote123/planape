@@ -27,12 +27,8 @@ class SendStreakRiskAlerts extends Command
                         continue;
                     }
 
-                    $tz = $user->timezone ?: 'Asia/Kolkata';
-                    try {
-                        $localNow = now()->setTimezone($tz);
-                    } catch (\Throwable) {
-                        $localNow = now()->setTimezone('Asia/Kolkata');
-                    }
+                    $tz = $user->safeTimezone();
+                    $localNow = now()->setTimezone($tz);
 
                     if (! $force && ($localNow->hour < 19 || $localNow->hour > 22)) {
                         continue;

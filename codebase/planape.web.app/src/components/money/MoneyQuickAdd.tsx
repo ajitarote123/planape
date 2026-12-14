@@ -12,6 +12,7 @@ import { MODULE_MAP } from '@/constants/modules';
 import { getLevelFromXp } from '@/constants/rpg';
 import { useSoundEffects } from '@/hooks/useSoundEffects';
 import { cn } from '@/lib/cn';
+import { safeRandomUuid } from '@/lib/crypto';
 import { db, saveBudgetLocal, saveTransactionLocal } from '@/lib/db';
 import { getCurrentMonthYear, getLocalIsoDate, parseMajorToPaise } from '@/lib/format';
 import { syncModuleUnlock, syncWithCloud } from '@/lib/sync';
@@ -119,7 +120,7 @@ export function MoneyQuickAdd({ isTier2 }: MoneyQuickAddProps) {
       const resolvedDate = isTier2 && dateInput ? dateInput : getLocalIsoDate();
 
       const tx: TransactionItem = {
-        uuid: crypto.randomUUID(),
+        uuid: safeRandomUuid(),
         type: resolvedType,
         amount_paise: amountPaise,
         category: resolvedCategory,
@@ -173,6 +174,9 @@ export function MoneyQuickAdd({ isTier2 }: MoneyQuickAddProps) {
       setAmountInput('');
       setNoteInput('');
       setIsRecurring(false);
+    } catch (err) {
+      onError();
+      toast.error(err instanceof Error ? err.message : 'Could not save cashbook entry.');
     } finally {
       setSubmitting(false);
     }

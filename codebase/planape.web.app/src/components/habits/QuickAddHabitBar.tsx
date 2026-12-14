@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from 'react';
 import { Plus, Sparkles } from 'lucide-react';
+import toast from 'react-hot-toast';
 import { cn } from '@/lib/cn';
 
 interface QuickAddHabitBarProps {
@@ -42,6 +43,8 @@ export function QuickAddHabitBar({
         target_days_per_week: targetDays,
       });
       setName('');
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Could not add habit.');
     } finally {
       setSubmitting(false);
     }
@@ -56,6 +59,8 @@ export function QuickAddHabitBar({
         icon: preset.icon,
         target_days_per_week: preset.target,
       });
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Could not add habit.');
     } finally {
       setSubmitting(false);
     }

@@ -18,6 +18,24 @@ export interface LocalKeyBundle {
 
 const KEY_BUNDLE_STORAGE_KEY = 'planape-e2ee-keys-v2';
 
+export function safeRandomUuid(): string {
+  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+    return crypto.randomUUID();
+  }
+  const bytes = new Uint8Array(16);
+  if (typeof crypto !== 'undefined' && typeof crypto.getRandomValues === 'function') {
+    crypto.getRandomValues(bytes);
+  } else {
+    for (let i = 0; i < 16; i += 1) {
+      bytes[i] = Math.floor(Math.random() * 256);
+    }
+  }
+  bytes[6] = (bytes[6] & 0x0f) | 0x40;
+  bytes[8] = (bytes[8] & 0x3f) | 0x80;
+  const hex = Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
+}
+
 function assertCryptoSubtle(): SubtleCrypto {
   if (typeof window === 'undefined' || !window.crypto?.subtle) {
     throw new Error('Web Crypto API is unavailable. Please use HTTPS or localhost.');
@@ -36,7 +54,13 @@ export function arrayBufferToBase64(buffer: ArrayBuffer | Uint8Array): string {
 }
 
 export function base64ToUint8Array(base64: string): Uint8Array {
-  const binary = atob(base64);
+  const sanitized = base64.replace(/\s+/g, '');
+  let binary: string;
+  try {
+    binary = atob(sanitized);
+  } catch {
+    throw new Error('Invalid base64 encrypted payload.');
+  }
   const bytes = new Uint8Array(binary.length);
   for (let i = 0; i < binary.length; i += 1) {
     bytes[i] = binary.charCodeAt(i);
@@ -55,7 +79,10 @@ function toArrayBuffer(bytes: Uint8Array): ArrayBuffer {
  * so PHP openssl_verify(..., OPENSSL_ALGO_SHA256) validates it directly.
  */
 export function ieeeP1363ToAsn1Der(signature: Uint8Array): Uint8Array {
-  const half = Math.floor(signature.length / 2);
+  if (signature.length === 0 || signature.length % 2 !== 0) {
+    throw new Error('Invalid IEEE P1363 ECDSA signature length.');
+  }
+  const half = signature.length / 2;
   const encodeInteger = (raw: Uint8Array): Uint8Array => {
     let start = 0;
     while (start < raw.length - 1 && raw[start] === 0) {
@@ -169,11 +196,34 @@ export function getStoredKeyBundle(): LocalKeyBundle | null {
 }
 
 export function saveKeyBundle(bundle: LocalKeyBundle): void {
-  localStorage.setItem(KEY_BUNDLE_STORAGE_KEY, JSON.stringify(bundle));
+  try {
+    localStorage.setItem(KEY_BUNDLE_STORAGE_KEY, JSON.stringify(bundle));
+  } catch {
+    throw new Error('Unable to save encryption keys in browser storage.');
+  }
 }
 
 export function clearKeyBundle(): void {
-  localStorage.removeItem(KEY_BUNDLE_STORAGE_KEY);
+  try {
+    localStorage.removeItem(KEY_BUNDLE_STORAGE_KEY);
+  } catch {
+    // Ignore storage errors
+  }
+}
+
+export async function validateKeyBundleMaterials(params: {
+  aesKeyJwk: JsonWebKey;
+  ecdsaPrivateJwk: JsonWebKey;
+}): Promise<void> {
+  const subtle = assertCryptoSubtle();
+  await importAesKeyFromJwk(params.aesKeyJwk);
+  await subtle.importKey(
+    'jwk',
+    params.ecdsaPrivateJwk,
+    { name: 'ECDSA', namedCurve: 'P-256' },
+    false,
+    ['sign'],
+  );
 }
 
 export async function ensureLocalKeyBundle(userUuid?: string): Promise<LocalKeyBundle> {
@@ -193,7 +243,7 @@ export async function ensureLocalKeyBundle(userUuid?: string): Promise<LocalKeyB
   ]);
 
   const bundle: LocalKeyBundle = {
-    userUuid: userUuid || crypto.randomUUID(),
+    userUuid: userUuid || safeRandomUuid(),
     recoveryCode: generateRecoveryCode(),
     aesKeyJwk,
     ecdsaPublicPem: identity.publicPem,
@@ -225,16 +275,24 @@ export async function decryptJsonPayload<T>(
   envelope: EncryptedEnvelope,
   aesKeyJwk?: JsonWebKey,
 ): Promise<T> {
+  if (!envelope?.ciphertext || !envelope?.encryption_iv) {
+    throw new Error('Missing ciphertext or IV in encrypted envelope.');
+  }
   const subtle = assertCryptoSubtle();
   const jwk = aesKeyJwk ?? (await ensureLocalKeyBundle()).aesKeyJwk;
   const key = await importAesKeyFromJwk(jwk);
   const iv = base64ToUint8Array(envelope.encryption_iv);
   const ciphertext = base64ToUint8Array(envelope.ciphertext);
-  const decrypted = await subtle.decrypt(
-    { name: 'AES-GCM', iv: toArrayBuffer(iv) },
-    key,
-    toArrayBuffer(ciphertext),
-  );
+  let decrypted: ArrayBuffer;
+  try {
+    decrypted = await subtle.decrypt(
+      { name: 'AES-GCM', iv: toArrayBuffer(iv) },
+      key,
+      toArrayBuffer(ciphertext),
+    );
+  } catch {
+    throw new Error('Decryption failed: AES key mismatch or corrupted encrypted payload.');
+  }
   const jsonText = new TextDecoder().decode(decrypted);
   return JSON.parse(jsonText) as T;
 }

@@ -14,6 +14,7 @@ import {
   X,
 } from 'lucide-react';
 import { cn } from '@/lib/cn';
+import { safeRandomUuid } from '@/lib/crypto';
 import { formatDueLabel } from '@/lib/format';
 import type { TaskItem, TaskPriority, TaskSubtask } from '@/types';
 import {
@@ -126,7 +127,7 @@ export function TaskRow({
     const clean = newStepTitle.trim();
     if (!clean) return;
     const nextSubtask: TaskSubtask = {
-      id: crypto.randomUUID(),
+      id: safeRandomUuid(),
       title: clean,
       done: false,
     };

@@ -11,8 +11,10 @@ use App\Services\RpgService;
 use App\Services\UserBootstrapService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Laravel\Sanctum\PersonalAccessToken;
+use RuntimeException;
 use Throwable;
 
 class FirebaseAuthController extends Controller
@@ -34,6 +36,16 @@ class FirebaseAuthController extends Controller
 
         try {
             $claims = $this->firebaseTokens->verifyIdToken($validated['id_token']);
+        } catch (RuntimeException $e) {
+            if ($e->getCode() === 503 || str_contains(strtolower($e->getMessage()), 'credentials')) {
+                return response()->json([
+                    'message' => 'Firebase Admin SDK credentials are not configured on this server.',
+                ], 503);
+            }
+
+            return response()->json([
+                'message' => 'Invalid or expired Firebase ID token.',
+            ], 401);
         } catch (Throwable) {
             return response()->json([
                 'message' => 'Invalid or expired Firebase ID token.',
@@ -41,7 +53,7 @@ class FirebaseAuthController extends Controller
         }
 
         $firebaseUid = (string) ($claims['uid'] ?? '');
-        $email = trim((string) ($claims['email'] ?? ''));
+        $email = Str::lower(trim((string) ($claims['email'] ?? '')));
         $provider = (string) ($claims['provider'] ?? 'unknown');
 
         if ($firebaseUid === '' || $email === '') {
@@ -67,58 +79,81 @@ class FirebaseAuthController extends Controller
             }
         }
 
-        $existingByUid = User::where('firebase_uid', $firebaseUid)->first();
-        $existingByEmail = User::where('email', $email)->first();
+        $timezone = $this->bootstrap->normalizeTimezone($validated['timezone'] ?? null);
         $linkedAnonymous = false;
+        $conflictMessage = null;
 
-        if ($bearerUser && $bearerUser->firebase_uid === null) {
-            if ($existingByUid && $existingByUid->id !== $bearerUser->id) {
-                return response()->json([
-                    'message' => 'This Google/Apple account is already linked to another PlanApe profile.',
-                ], 409);
-            }
-            if ($existingByEmail && $existingByEmail->id !== $bearerUser->id) {
-                return response()->json([
-                    'message' => 'This email address is already linked to another PlanApe profile.',
-                ], 409);
+        $user = DB::transaction(function () use (
+            $bearerUser,
+            $firebaseUid,
+            $email,
+            $authSource,
+            $claims,
+            $timezone,
+            &$linkedAnonymous,
+            &$conflictMessage
+        ) {
+            $existingByUid = User::where('firebase_uid', $firebaseUid)->lockForUpdate()->first();
+            $existingByEmail = User::whereRaw('LOWER(email) = ?', [$email])->lockForUpdate()->first();
+
+            if ($bearerUser && $bearerUser->firebase_uid === null) {
+                $lockedBearer = User::where('id', $bearerUser->id)->lockForUpdate()->firstOrFail();
+
+                if ($existingByUid && $existingByUid->id !== $lockedBearer->id) {
+                    $conflictMessage = 'This Google/Apple account is already linked to another PlanApe profile.';
+
+                    return null;
+                }
+                if ($existingByEmail && $existingByEmail->id !== $lockedBearer->id) {
+                    $conflictMessage = 'This email address is already linked to another PlanApe profile.';
+
+                    return null;
+                }
+
+                $lockedBearer->firebase_uid = $firebaseUid;
+                $lockedBearer->auth_source = $authSource;
+                $lockedBearer->email = $email;
+                if (! empty($claims['name']) && ($lockedBearer->name === 'PlanApe Explorer' || $lockedBearer->name === '')) {
+                    $lockedBearer->name = $claims['name'];
+                }
+                if (! empty($claims['avatar']) && ! $lockedBearer->avatar) {
+                    $lockedBearer->avatar = $claims['avatar'];
+                }
+                if (! empty($claims['email_verified']) && ! $lockedBearer->email_verified_at) {
+                    $lockedBearer->email_verified_at = now();
+                }
+                $lockedBearer->save();
+
+                $linkedAnonymous = true;
+
+                return $lockedBearer;
             }
 
-            $bearerUser->firebase_uid = $firebaseUid;
-            $bearerUser->auth_source = $authSource;
-            $bearerUser->email = $email;
-            if (! empty($claims['name']) && ($bearerUser->name === 'PlanApe Explorer' || $bearerUser->name === '')) {
-                $bearerUser->name = $claims['name'];
-            }
-            if (! empty($claims['avatar']) && ! $bearerUser->avatar) {
-                $bearerUser->avatar = $claims['avatar'];
-            }
-            if (! empty($claims['email_verified']) && ! $bearerUser->email_verified_at) {
-                $bearerUser->email_verified_at = now();
-            }
-            $bearerUser->save();
+            if ($existingByUid) {
+                $existingByUid->auth_source = $authSource;
+                if (Str::lower((string) $existingByUid->email) !== $email && ! User::whereRaw('LOWER(email) = ?', [$email])->where('id', '!=', $existingByUid->id)->exists()) {
+                    $existingByUid->email = $email;
+                }
+                if (! empty($claims['avatar']) && ! $existingByUid->avatar) {
+                    $existingByUid->avatar = $claims['avatar'];
+                }
+                $existingByUid->save();
 
-            $user = $bearerUser;
-            $linkedAnonymous = true;
-        } elseif ($existingByUid) {
-            $user = $existingByUid;
-            $user->auth_source = $authSource;
-            if ($user->email !== $email && ! User::where('email', $email)->where('id', '!=', $user->id)->exists()) {
-                $user->email = $email;
+                return $existingByUid;
             }
-            if (! empty($claims['avatar']) && ! $user->avatar) {
-                $user->avatar = $claims['avatar'];
+
+            if ($existingByEmail) {
+                $existingByEmail->firebase_uid = $firebaseUid;
+                $existingByEmail->auth_source = $authSource;
+                if (! empty($claims['avatar']) && ! $existingByEmail->avatar) {
+                    $existingByEmail->avatar = $claims['avatar'];
+                }
+                $existingByEmail->save();
+
+                return $existingByEmail;
             }
-            $user->save();
-        } elseif ($existingByEmail) {
-            $user = $existingByEmail;
-            $user->firebase_uid = $firebaseUid;
-            $user->auth_source = $authSource;
-            if (! empty($claims['avatar']) && ! $user->avatar) {
-                $user->avatar = $claims['avatar'];
-            }
-            $user->save();
-        } else {
-            $user = User::create([
+
+            return User::create([
                 'uuid' => (string) Str::uuid(),
                 'firebase_uid' => $firebaseUid,
                 'auth_source' => $authSource,
@@ -127,10 +162,16 @@ class FirebaseAuthController extends Controller
                 'email' => $email,
                 'avatar' => $claims['avatar'] ?? null,
                 'email_verified_at' => ! empty($claims['email_verified']) ? now() : null,
-                'timezone' => $validated['timezone'] ?? 'Asia/Kolkata',
+                'timezone' => $timezone,
                 'power_mode' => 'normal',
                 'freezes_available' => (int) config('planape.rpg.default_freezes', 1),
             ]);
+        });
+
+        if ($conflictMessage !== null || ! $user) {
+            return response()->json([
+                'message' => $conflictMessage ?? 'Account linking conflict.',
+            ], 409);
         }
 
         $this->bootstrap->ensureDefaults($user);
@@ -145,6 +186,7 @@ class FirebaseAuthController extends Controller
             'user' => $user->toApiArray(),
             'settings' => $user->settings->toApiArray(),
             'modules' => $this->modules->listForUser($user),
+            'rpg' => $this->rpg->buildRpgSnapshot($user)['rpg'],
             'linked_anonymous' => $linkedAnonymous,
         ]);
     }

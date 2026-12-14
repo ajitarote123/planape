@@ -29,13 +29,8 @@ class ProcessNightlyRpgRollover extends Command
 
         User::with('settings')->chunkById(100, function ($users) use ($dateOverride, $force, $taskDmg, $habitDmg, $maxDamage, &$processed) {
             foreach ($users as $user) {
-                $tz = $user->timezone ?: 'Asia/Kolkata';
-                try {
-                    $localNow = now()->setTimezone($tz);
-                } catch (\Throwable) {
-                    $localNow = now()->setTimezone('Asia/Kolkata');
-                    $tz = 'Asia/Kolkata';
-                }
+                $tz = $user->safeTimezone();
+                $localNow = now()->setTimezone($tz);
 
                 // Trigger rollover around 2:00 AM local time (night-owl grace cutoff) unless forced
                 if (! $force && $localNow->hour !== 2) {

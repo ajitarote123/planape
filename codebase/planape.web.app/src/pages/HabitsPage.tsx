@@ -18,9 +18,12 @@ import {
 } from '@/constants/modules';
 import { ACTION_REWARDS } from '@/constants/rpg';
 import { useSoundEffects } from '@/hooks/useSoundEffects';
+import { getSanctumToken } from '@/lib/api';
 import { cn } from '@/lib/cn';
+import { safeRandomUuid } from '@/lib/crypto';
 import { db, saveHabitLocal, saveHabitLogLocal } from '@/lib/db';
 import { getLocalIsoDate } from '@/lib/format';
+import { syncWithCloud } from '@/lib/sync';
 import { useProgressionStore } from '@/store/progressionStore';
 import { useRpgStore } from '@/store/rpgStore';
 import { useThemeStore } from '@/store/themeStore';
@@ -104,7 +107,7 @@ export function HabitsPage() {
   }) => {
     const now = new Date().toISOString();
     const newHabit: HabitItem = {
-      uuid: crypto.randomUUID(),
+      uuid: safeRandomUuid(),
       name: draft.name,
       icon: draft.icon,
       target_days_per_week: draft.target_days_per_week,
@@ -117,6 +120,9 @@ export function HabitsPage() {
     };
     await saveHabitLocal(newHabit);
     toast.success(`Added "${draft.name}"`);
+    if (getSanctumToken()) {
+      void syncWithCloud();
+    }
   };
 
   const upsertTodayHabitLog = async (
@@ -128,7 +134,7 @@ export function HabitsPage() {
     const nowIso = new Date().toISOString();
 
     const savedLog: HabitLogItem = await saveHabitLogLocal({
-      uuid: existingToday?.uuid ?? crypto.randomUUID(),
+      uuid: existingToday?.uuid ?? safeRandomUuid(),
       habit_uuid: habit.uuid,
       log_date: todayIso,
       status,
@@ -189,6 +195,9 @@ export function HabitsPage() {
       });
       window.setTimeout(() => setRecentHit(null), 2400);
     }
+    if (getSanctumToken()) {
+      void syncWithCloud();
+    }
   };
 
   const handleLogRest = async (habit: HabitItem, event: MouseEvent<HTMLButtonElement>) => {
@@ -224,11 +233,17 @@ export function HabitsPage() {
         `Rest Day logged — streak & Ape HP protected! (+${restRewards.xp} XP, +${restRewards.energyGain} Energy${hpPart})`,
       );
     }
+    if (getSanctumToken()) {
+      void syncWithCloud();
+    }
   };
 
   const handleUpdateHabit = async (updated: HabitItem) => {
     await saveHabitLocal(updated);
     toast.success('Habit updated');
+    if (getSanctumToken()) {
+      void syncWithCloud();
+    }
   };
 
   const handleDeleteHabit = async (uuid: string) => {
@@ -239,6 +254,9 @@ export function HabitsPage() {
       deleted_at: new Date().toISOString(),
     });
     toast('Habit deleted');
+    if (getSanctumToken()) {
+      void syncWithCloud();
+    }
   };
 
   // Friendly Locked State if navigated directly before Stage 1 unlocks

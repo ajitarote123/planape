@@ -44,19 +44,25 @@ export async function buildPlanApeBackupFile(params: {
   };
 }
 
-export function downloadPlanApeBackupFile(backup: PlanApeBackupFile): void {
-  const safeHandle = (backup.handle || 'guest').replace(/[^a-z0-9-_]/gi, '-');
-  const datePart = new Date().toISOString().slice(0, 10);
-  const filename = `planape-${safeHandle}-${datePart}.planape`;
-  const blob = new Blob([JSON.stringify(backup, null, 2)], { type: 'application/json' });
+export function downloadBlobFile(content: string, filename: string, mimeType: string): void {
+  const blob = new Blob([content], { type: mimeType });
   const url = URL.createObjectURL(blob);
   const link = document.createElement('a');
   link.href = url;
   link.download = filename;
+  link.rel = 'noopener';
+  link.style.display = 'none';
   document.body.appendChild(link);
   link.click();
   document.body.removeChild(link);
-  URL.revokeObjectURL(url);
+  window.setTimeout(() => URL.revokeObjectURL(url), 1500);
+}
+
+export function downloadPlanApeBackupFile(backup: PlanApeBackupFile): void {
+  const safeHandle = (backup.handle || 'guest').replace(/[^a-z0-9-_]/gi, '-');
+  const datePart = new Date().toISOString().slice(0, 10);
+  const filename = `planape-${safeHandle}-${datePart}.planape`;
+  downloadBlobFile(JSON.stringify(backup, null, 2), filename, 'application/json');
 }
 
 export function parsePlanApeBackupFile(rawText: string): PlanApeBackupFile {
@@ -79,8 +85,11 @@ export function parsePlanApeBackupFile(rawText: string): PlanApeBackupFile {
   if (
     !candidate.user_uuid ||
     !candidate.keys?.aes_key_jwk ||
+    candidate.keys.aes_key_jwk.kty !== 'oct' ||
     !candidate.keys?.ecdsa_private_jwk ||
-    !candidate.keys?.ecdsa_public_pem
+    candidate.keys.ecdsa_private_jwk.kty !== 'EC' ||
+    typeof candidate.keys?.ecdsa_public_pem !== 'string' ||
+    !candidate.keys.ecdsa_public_pem.includes('BEGIN PUBLIC KEY')
   ) {
     throw new Error('This .planape file is missing required encryption or identity keys.');
   }
