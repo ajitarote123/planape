@@ -27,6 +27,8 @@ codebase/backend/storage/logs/*
 codebase/backend/bootstrap/cache/*
 !codebase/backend/bootstrap/cache/.gitkeep
 codebase/backend/database/*.sqlite
+codebase/backend/dist-deploy/
+codebase/backend/*.deploy.zip
 
 # Frontend Vite PWA
 codebase/planape.web.app/node_modules/
@@ -47,3 +49,6 @@ codebase/backend/public/workbox-*.js
 codebase/backend/public/registerSW.js
 codebase/backend/public/firebase-messaging-sw.js
 codebase/backend/public/favicon.svg
+
+# Raw COntent Files
+RawContent/

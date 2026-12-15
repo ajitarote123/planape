@@ -4,6 +4,11 @@
     "scripts": {
         "dev": "npm --prefix ../planape.web.app run dev",
         "build": "npm --prefix ../planape.web.app run build:embedded",
-        "build:clean": "node scripts/clean-embedded.mjs"
+        "build:clean": "node scripts/clean-embedded.mjs",
+        "deploy:pack": "node scripts/package-deploy.mjs",
+        "deploy:fresh:api": "node scripts/package-deploy.mjs --type=fresh --frontend=api --vendor=without",
+        "deploy:fresh:embedded": "node scripts/package-deploy.mjs --type=fresh --frontend=embedded --vendor=without",
+        "deploy:update:api": "node scripts/package-deploy.mjs --type=update --frontend=api --vendor=without",
+        "deploy:update:embedded": "node scripts/package-deploy.mjs --type=update --frontend=embedded --vendor=without"
     }
 }
