@@ -58,7 +58,7 @@ class ProfileController extends Controller
                 'regex:/^[a-z0-9][a-z0-9-]*[a-z0-9]$/',
                 Rule::unique('users', 'handle')->ignore($user->id),
             ],
-            'avatar' => ['sometimes', 'nullable', 'string', 'max:512'],
+            'avatar' => ['sometimes', 'nullable', 'string', 'max:2048'],
             'is_public_profile' => ['sometimes', 'boolean'],
             'power_mode' => ['sometimes', Rule::in(['normal', 'expedited', 'direct'])],
             'timezone' => ['sometimes', 'string', 'timezone:all_with_bc'],

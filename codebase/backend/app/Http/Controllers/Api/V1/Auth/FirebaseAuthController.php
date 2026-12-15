@@ -52,15 +52,22 @@ class FirebaseAuthController extends Controller
             ], 401);
         }
 
-        $firebaseUid = (string) ($claims['uid'] ?? '');
+        $firebaseUid = trim((string) ($claims['uid'] ?? ''));
         $email = Str::lower(trim((string) ($claims['email'] ?? '')));
         $provider = (string) ($claims['provider'] ?? 'unknown');
 
-        if ($firebaseUid === '' || $email === '') {
+        if ($firebaseUid === '' || $email === '' || strlen($firebaseUid) > 128 || mb_strlen($email, 'UTF-8') > 255) {
             return response()->json([
-                'message' => 'Firebase token is missing required identity claims.',
+                'message' => 'Firebase token is missing or has invalid identity claims.',
             ], 422);
         }
+
+        $rawName = trim((string) ($claims['name'] ?? ''));
+        $resolvedName = $rawName !== '' ? mb_substr($rawName, 0, 120, 'UTF-8') : '';
+        $fallbackName = mb_substr(Str::before($email, '@'), 0, 120, 'UTF-8') ?: 'PlanApe Explorer';
+
+        $rawAvatar = trim((string) ($claims['avatar'] ?? ''));
+        $avatar = ($rawAvatar !== '' && strlen($rawAvatar) <= 65000) ? $rawAvatar : null;
 
         $authSource = $this->appleGuard->resolveAuthSource($email, $provider);
         if ($authSource === 'unknown') {
@@ -89,6 +96,9 @@ class FirebaseAuthController extends Controller
             $email,
             $authSource,
             $claims,
+            $resolvedName,
+            $fallbackName,
+            $avatar,
             $timezone,
             &$linkedAnonymous,
             &$conflictMessage
@@ -113,11 +123,11 @@ class FirebaseAuthController extends Controller
                 $lockedBearer->firebase_uid = $firebaseUid;
                 $lockedBearer->auth_source = $authSource;
                 $lockedBearer->email = $email;
-                if (! empty($claims['name']) && ($lockedBearer->name === 'PlanApe Explorer' || $lockedBearer->name === '')) {
-                    $lockedBearer->name = $claims['name'];
+                if ($resolvedName !== '' && ($lockedBearer->name === 'PlanApe Explorer' || $lockedBearer->name === '')) {
+                    $lockedBearer->name = $resolvedName;
                 }
-                if (! empty($claims['avatar']) && ! $lockedBearer->avatar) {
-                    $lockedBearer->avatar = $claims['avatar'];
+                if ($avatar !== null && ! $lockedBearer->avatar) {
+                    $lockedBearer->avatar = $avatar;
                 }
                 if (! empty($claims['email_verified']) && ! $lockedBearer->email_verified_at) {
                     $lockedBearer->email_verified_at = now();
@@ -134,8 +144,8 @@ class FirebaseAuthController extends Controller
                 if (Str::lower((string) $existingByUid->email) !== $email && ! User::whereRaw('LOWER(email) = ?', [$email])->where('id', '!=', $existingByUid->id)->exists()) {
                     $existingByUid->email = $email;
                 }
-                if (! empty($claims['avatar']) && ! $existingByUid->avatar) {
-                    $existingByUid->avatar = $claims['avatar'];
+                if ($avatar !== null && ! $existingByUid->avatar) {
+                    $existingByUid->avatar = $avatar;
                 }
                 $existingByUid->save();
 
@@ -145,8 +155,8 @@ class FirebaseAuthController extends Controller
             if ($existingByEmail) {
                 $existingByEmail->firebase_uid = $firebaseUid;
                 $existingByEmail->auth_source = $authSource;
-                if (! empty($claims['avatar']) && ! $existingByEmail->avatar) {
-                    $existingByEmail->avatar = $claims['avatar'];
+                if ($avatar !== null && ! $existingByEmail->avatar) {
+                    $existingByEmail->avatar = $avatar;
                 }
                 $existingByEmail->save();
 
@@ -157,10 +167,10 @@ class FirebaseAuthController extends Controller
                 'uuid' => (string) Str::uuid(),
                 'firebase_uid' => $firebaseUid,
                 'auth_source' => $authSource,
-                'handle' => $this->bootstrap->generateUniqueHandle($claims['name'] ?? null),
-                'name' => trim((string) ($claims['name'] ?? '')) ?: Str::before($email, '@'),
+                'handle' => $this->bootstrap->generateUniqueHandle($resolvedName !== '' ? $resolvedName : null),
+                'name' => $resolvedName !== '' ? $resolvedName : $fallbackName,
                 'email' => $email,
-                'avatar' => $claims['avatar'] ?? null,
+                'avatar' => $avatar,
                 'email_verified_at' => ! empty($claims['email_verified']) ? now() : null,
                 'timezone' => $timezone,
                 'power_mode' => 'normal',

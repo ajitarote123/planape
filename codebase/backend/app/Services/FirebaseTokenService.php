@@ -35,11 +35,14 @@ class FirebaseTokenService
         $claims = $verifiedToken->claims()->all();
         $firebaseClaim = is_array($claims['firebase'] ?? null) ? $claims['firebase'] : [];
 
+        $name = isset($claims['name']) ? trim((string) $claims['name']) : '';
+        $avatar = isset($claims['picture']) ? trim((string) $claims['picture']) : '';
+
         return [
-            'uid' => (string) ($claims['sub'] ?? ''),
+            'uid' => trim((string) ($claims['sub'] ?? '')),
             'email' => Str::lower(trim((string) ($claims['email'] ?? ''))),
-            'name' => isset($claims['name']) ? (string) $claims['name'] : null,
-            'avatar' => isset($claims['picture']) ? (string) $claims['picture'] : null,
+            'name' => $name !== '' ? $name : null,
+            'avatar' => $avatar !== '' ? $avatar : null,
             'provider' => (string) ($firebaseClaim['sign_in_provider'] ?? 'unknown'),
             'email_verified' => (bool) ($claims['email_verified'] ?? false),
         ];

@@ -10,6 +10,7 @@ use App\Models\Transaction;
 use App\Models\User;
 use App\Services\FirebaseTokenService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
 use Mockery;
 use RuntimeException;
@@ -381,5 +382,75 @@ class AuthAndProfileTest extends TestCase
 
         $this->assertSame(1, $user->fresh()->habits()->count());
         $this->assertSame(1, $user->fresh()->transactions()->count());
+    }
+
+    public function test_google_link_and_signup_support_long_avatar_urls_and_clamp_long_names(): void
+    {
+        $this->assertSame('text', Schema::getColumnType('users', 'avatar'));
+
+        $longAvatarUrl = 'https://lh3.googleusercontent.com/a/'.str_repeat('AbCdEf123456', 75).'=s96-c';
+        $this->assertGreaterThan(512, strlen($longAvatarUrl));
+
+        $longName = str_repeat('LongGoogleUserName ', 10);
+        $this->assertGreaterThan(120, mb_strlen($longName, 'UTF-8'));
+
+        $anonRes = $this->postJson('/api/v1/auth/anonymous', [
+            'public_key' => 'hmac:'.str_repeat('long-avatar-anon-key-', 2),
+        ])->assertCreated();
+
+        $anonToken = $anonRes->json('token');
+
+        $mock = Mockery::mock(FirebaseTokenService::class);
+        $this->app->instance(FirebaseTokenService::class, $mock);
+
+        $mock->shouldReceive('verifyIdToken')
+            ->once()
+            ->with('token-long-avatar-link')
+            ->andReturn([
+                'uid' => 'fb-long-avatar-1',
+                'email' => 'longavatar@gmail.com',
+                'name' => $longName,
+                'avatar' => $longAvatarUrl,
+                'provider' => 'google.com',
+                'email_verified' => true,
+            ]);
+
+        $linkRes = $this->withToken($anonToken)->postJson('/api/v1/auth/firebase', [
+            'id_token' => 'token-long-avatar-link',
+        ]);
+
+        $linkRes->assertOk()
+            ->assertJsonPath('linked_anonymous', true)
+            ->assertJsonPath('user.avatar', $longAvatarUrl)
+            ->assertJsonPath('user.name', mb_substr(trim($longName), 0, 120, 'UTF-8'));
+
+        // Also test fresh Google sign-up with >512 char avatar and >120 char name
+        $secondLongAvatar = 'https://lh3.googleusercontent.com/a/'.str_repeat('XyZ987654321', 80).'=s128-c';
+        $mock->shouldReceive('verifyIdToken')
+            ->once()
+            ->with('token-long-avatar-new')
+            ->andReturn([
+                'uid' => 'fb-long-avatar-2',
+                'email' => 'freshlong@gmail.com',
+                'name' => $longName,
+                'avatar' => $secondLongAvatar,
+                'provider' => 'google.com',
+                'email_verified' => true,
+            ]);
+
+        $newRes = $this->postJson('/api/v1/auth/firebase', [
+            'id_token' => 'token-long-avatar-new',
+        ]);
+
+        $newRes->assertOk()
+            ->assertJsonPath('linked_anonymous', false)
+            ->assertJsonPath('user.avatar', $secondLongAvatar)
+            ->assertJsonPath('user.name', mb_substr(trim($longName), 0, 120, 'UTF-8'));
+
+        // Profile update also accepts >512 char avatar URLs up to 2048 chars
+        $this->withToken($newRes->json('token'))
+            ->putJson('/api/v1/user', ['avatar' => $longAvatarUrl])
+            ->assertOk()
+            ->assertJsonPath('user.avatar', $longAvatarUrl);
     }
 }
