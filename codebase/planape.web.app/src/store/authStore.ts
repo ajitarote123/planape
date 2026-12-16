@@ -47,10 +47,28 @@ function createGuestProfile(): UserProfile {
 interface AuthState {
   user: UserProfile;
   isCloudBacked: boolean;
+  offlineOwnerUuid: string | null;
   setUser: (user: UserProfile) => void;
   patchUser: (partial: Partial<UserProfile>) => void;
   setCloudBacked: (backed: boolean) => void;
+  setOfflineOwnerUuid: (uuid: string | null) => void;
   signOut: (wipeLocalData?: boolean, skipServerLogout?: boolean) => Promise<void>;
+}
+
+export async function resetLocalAccountState(): Promise<void> {
+  clearKeyBundle();
+  try {
+    localStorage.removeItem('planape-settings-dirty-v2');
+    localStorage.removeItem('planape-fcm-banner-dismissed-v2');
+  } catch {
+    // Ignore storage errors
+  }
+  await clearAllLocalDatabaseData();
+  useProgressionStore.getState().resetToDefaults();
+  useRpgStore.getState().resetToDefaults();
+  useMoneyStore.getState().resetToDefaults();
+  useThemeStore.getState().resetToDefaults();
+  useNotificationStore.getState().resetToDefaults();
 }
 
 export const useAuthStore = create<AuthState>()(
@@ -58,12 +76,14 @@ export const useAuthStore = create<AuthState>()(
     (set) => ({
       user: createGuestProfile(),
       isCloudBacked: Boolean(getSanctumToken()),
+      offlineOwnerUuid: null,
 
       setUser: (user) =>
-        set({
+        set((state) => ({
           user,
           isCloudBacked: Boolean(getSanctumToken()),
-        }),
+          offlineOwnerUuid: getSanctumToken() ? null : state.offlineOwnerUuid,
+        })),
 
       patchUser: (partial) =>
         set((state) => ({
@@ -71,6 +91,8 @@ export const useAuthStore = create<AuthState>()(
         })),
 
       setCloudBacked: (backed) => set({ isCloudBacked: backed }),
+
+      setOfflineOwnerUuid: (uuid) => set({ offlineOwnerUuid: uuid }),
 
       signOut: async (wipeLocalData = false, skipServerLogout = false) => {
         if (!skipServerLogout && getSanctumToken()) {
@@ -85,20 +107,12 @@ export const useAuthStore = create<AuthState>()(
         setStoredAuthMeta(null);
 
         if (wipeLocalData) {
-          clearKeyBundle();
-          try {
-            localStorage.removeItem('planape-settings-dirty-v2');
-            localStorage.removeItem('planape-fcm-banner-dismissed-v2');
-          } catch {
-            // Ignore storage errors
-          }
-          await clearAllLocalDatabaseData();
-          useProgressionStore.getState().resetToDefaults();
-          useRpgStore.getState().resetToDefaults();
-          useMoneyStore.getState().resetToDefaults();
-          useThemeStore.getState().resetToDefaults();
-          useNotificationStore.getState().resetToDefaults();
-          set({ user: createGuestProfile(), isCloudBacked: false });
+          await resetLocalAccountState();
+          set({
+            user: createGuestProfile(),
+            isCloudBacked: false,
+            offlineOwnerUuid: null,
+          });
         } else {
           set((state) => ({
             user: {
@@ -108,6 +122,7 @@ export const useAuthStore = create<AuthState>()(
               firebase_uid: null,
             },
             isCloudBacked: false,
+            offlineOwnerUuid: state.user.uuid,
           }));
         }
       },

@@ -42,9 +42,10 @@ import {
 import {
   applyBackupKeysLocally,
   buildPlanApeBackupFile,
-  downloadPlanApeBackupFile,
+  shareOrDownloadPlanApeBackupFile,
 } from './backupFile';
 import {
+  clearKeyBundle,
   decryptBudgetPayload,
   decryptHabitPayload,
   decryptSavingsJarPayload,
@@ -56,6 +57,7 @@ import {
   encryptTaskPayload,
   encryptTransactionPayload,
   ensureLocalKeyBundle,
+  getStoredKeyBundle,
   signChallengeWithPrivateKey,
   validateKeyBundleMaterials,
 } from './crypto';
@@ -67,7 +69,7 @@ import {
   setMetaValue,
 } from './db';
 import { getSafeTimezone } from './format';
-import { useAuthStore } from '@/store/authStore';
+import { resetLocalAccountState, useAuthStore } from '@/store/authStore';
 import { useMoneyStore } from '@/store/moneyStore';
 import { useNotificationStore } from '@/store/notificationStore';
 import { useProgressionStore } from '@/store/progressionStore';
@@ -134,6 +136,7 @@ export function captureLocalSettingsSnapshot(): UserSettings {
 
 interface SyncOptions {
   forceFull?: boolean;
+  skipModulesUpload?: boolean;
   settingsOverride?: Partial<UserSettings>;
 }
 
@@ -169,6 +172,8 @@ async function applyRemoteResponseToLocalDb(
           priority: decrypted.priority ?? 'normal',
           is_top_focus: decrypted.is_top_focus ?? false,
           subtasks: decrypted.subtasks ?? [],
+          start_time: decrypted.start_time ?? null,
+          end_time: decrypted.end_time ?? null,
           reminder_label: decrypted.reminder_label ?? null,
           status: row.status,
           due_at: row.due_at,
@@ -346,24 +351,27 @@ async function reconcileProgressionCountsFromDb(): Promise<void> {
     .reconcileCountsFromData(doneTasks, doneTasks + habitLogs + txs);
 }
 
-export function hydrateStoresFromServer(payload: {
-  user?: SyncBatchResponse['user'];
-  settings?: SyncBatchResponse['settings'];
-  modules?: SyncBatchResponse['modules'];
-  rpg?: SyncBatchResponse['rpg'];
-  daily_quests?: DailyQuest[];
-  active_boss?: WeeklyBoss | null;
-  unopened_chests?: RewardChest[];
-  badges?: BadgeItem[];
-  new_chests?: SyncBatchResponse['new_chests'];
-  new_badges?: SyncBatchResponse['new_badges'];
-  newly_unlocked_skins?: SyncBatchResponse['newly_unlocked_skins'];
-  newly_unlocked_outfits?: SyncBatchResponse['newly_unlocked_outfits'];
-}): void {
+export function hydrateStoresFromServer(
+  payload: {
+    user?: SyncBatchResponse['user'];
+    settings?: SyncBatchResponse['settings'];
+    modules?: SyncBatchResponse['modules'];
+    rpg?: SyncBatchResponse['rpg'];
+    daily_quests?: DailyQuest[];
+    active_boss?: WeeklyBoss | null;
+    unopened_chests?: RewardChest[];
+    badges?: BadgeItem[];
+    new_chests?: SyncBatchResponse['new_chests'];
+    new_badges?: SyncBatchResponse['new_badges'];
+    newly_unlocked_skins?: SyncBatchResponse['newly_unlocked_skins'];
+    newly_unlocked_outfits?: SyncBatchResponse['newly_unlocked_outfits'];
+  },
+  options?: { replaceModules?: boolean },
+): void {
   if (payload.user) {
     useAuthStore.getState().setUser(payload.user);
     useRpgStore.getState().syncFromUser(payload.user);
-    useProgressionStore.getState().setPowerMode(payload.user.power_mode);
+    useProgressionStore.getState().setPowerModeRaw(payload.user.power_mode);
   }
   if (payload.settings) {
     useThemeStore.getState().hydrateFromSettings(payload.settings);
@@ -371,7 +379,9 @@ export function hydrateStoresFromServer(payload: {
     useProgressionStore.getState().hydrateSettings(payload.settings);
   }
   if (payload.modules) {
-    useProgressionStore.getState().hydrateModules(payload.modules);
+    useProgressionStore
+      .getState()
+      .hydrateModules(payload.modules, { replace: options?.replaceModules });
   }
   if (payload.rpg) {
     useRpgStore.getState().hydrateRpgStats(payload.rpg);
@@ -439,6 +449,8 @@ async function executeSyncOnce(options?: SyncOptions): Promise<SyncResult> {
           priority: task.priority,
           is_top_focus: task.is_top_focus,
           subtasks: task.subtasks,
+          start_time: task.start_time,
+          end_time: task.end_time,
           reminder_label: task.reminder_label,
         },
         bundle.aesKeyJwk,
@@ -588,7 +600,10 @@ async function executeSyncOnce(options?: SyncOptions): Promise<SyncResult> {
       savings_jars: jarsWire.length ? jarsWire : undefined,
       gamification_events: unsyncedEvents.length ? unsyncedEvents : undefined,
       settings: settingsPayload,
-      unlocked_modules: unlockedModulesPayload.length ? unlockedModulesPayload : undefined,
+      unlocked_modules:
+        !options?.skipModulesUpload && unlockedModulesPayload.length
+          ? unlockedModulesPayload
+          : undefined,
     });
 
     if (sentQueueSnapshots.length) {
@@ -632,6 +647,8 @@ export async function syncWithCloud(options?: SyncOptions): Promise<SyncResult> 
   if (inFlightSync) {
     queuedSyncOptions = {
       forceFull: Boolean(queuedSyncOptions.forceFull || options?.forceFull),
+      skipModulesUpload:
+        queuedSyncOptions.skipModulesUpload === true && options?.skipModulesUpload === true,
       settingsOverride: options?.settingsOverride
         ? { ...queuedSyncOptions.settingsOverride, ...options.settingsOverride }
         : queuedSyncOptions.settingsOverride,
@@ -806,6 +823,7 @@ export async function buildFullBackupSnapshotForUser(params: {
 export async function createAndDownloadAnonymousBackup(name?: string): Promise<{
   session: AuthSessionResponse;
   backup: PlanApeBackupFile;
+  delivery: 'shared' | 'downloaded' | 'cancelled';
 }> {
   const session = await createAnonymousCloudBackup(name);
   const backup = await buildFullBackupSnapshotForUser({
@@ -813,11 +831,47 @@ export async function createAndDownloadAnonymousBackup(name?: string): Promise<{
     handle: session.user.handle,
     name: session.user.name,
   });
-  downloadPlanApeBackupFile(backup);
-  return { session, backup };
+  const delivery = await shareOrDownloadPlanApeBackupFile(backup);
+  return { session, backup, delivery };
 }
 
-export async function linkOrSignInWithFirebaseToken(idToken: string): Promise<AuthSessionResponse> {
+export async function inspectLocalGuestActivity(): Promise<{
+  hasCustomData: boolean;
+  isOwnedByPreviousCloudUser: boolean;
+  totalItems: number;
+}> {
+  const [tasks, habits, txs] = await Promise.all([
+    db.tasks.filter((t) => !t.deleted_at).toArray(),
+    db.habits.filter((h) => !h.deleted_at).count(),
+    db.transactions.filter((t) => !t.deleted_at).count(),
+  ]);
+  const starterTitles = new Set([
+    'Check off your first win',
+    'Add one thing you want to get done today',
+  ]);
+  const customTasks = tasks.filter((t) => t.status === 'done' || !starterTitles.has(t.title)).length;
+  const totalItems = customTasks + habits + txs;
+  const authState = useAuthStore.getState();
+  const isOwnedByPreviousCloudUser = Boolean(
+    getSanctumToken() || authState.offlineOwnerUuid,
+  );
+  return {
+    hasCustomData: totalItems > 0 && !isOwnedByPreviousCloudUser,
+    isOwnedByPreviousCloudUser,
+    totalItems,
+  };
+}
+
+export async function linkOrSignInWithFirebaseToken(
+  idToken: string,
+  options?: { mergeLocalGuest?: boolean },
+): Promise<AuthSessionResponse & { syncResult?: SyncResult }> {
+  const prevAuth = useAuthStore.getState();
+  const prevUser = prevAuth.user;
+  const prevOfflineOwner = prevAuth.offlineOwnerUuid;
+  const prevHadToken = Boolean(getSanctumToken());
+  const prevKeyBundle = getStoredKeyBundle();
+
   const localSettingsSnapshot = captureLocalSettingsSnapshot();
   const localPowerMode = useProgressionStore.getState().powerMode;
 
@@ -826,37 +880,121 @@ export async function linkOrSignInWithFirebaseToken(idToken: string): Promise<Au
     timezone: getSafeTimezone(),
   });
 
+  const isSameUserReturning = !res.linked_anonymous && res.user.uuid === prevUser.uuid;
+  const canMergePureGuest =
+    Boolean(options?.mergeLocalGuest) && !prevHadToken && !prevOfflineOwner;
+
   const isBrandNewCloudAccount =
     !res.linked_anonymous &&
     res.user.xp === 0 &&
     res.modules.every((m) => m.slug === 'today' || !m.unlocked);
 
-  setSanctumToken(res.token);
-  setStoredAuthMeta({
-    auth_source: res.user.auth_source,
-    uuid: res.user.uuid,
-    handle: res.user.handle,
-  });
+  let syncResult: SyncResult;
 
-  if (res.linked_anonymous || isBrandNewCloudAccount) {
+  if (res.linked_anonymous) {
+    // Upgraded current anonymous cloud account in-place
+    setSanctumToken(res.token);
+    setStoredAuthMeta({
+      auth_source: res.user.auth_source,
+      uuid: res.user.uuid,
+      handle: res.user.handle,
+    });
     useAuthStore.getState().setUser(res.user);
+    useAuthStore.getState().setOfflineOwnerUuid(null);
     await enqueueAllLocalForSync();
     if (localPowerMode !== 'normal') {
       await userApi.updateProfile({ power_mode: localPowerMode }).catch(() => {});
     }
-    await syncWithCloud({
+    syncResult = await syncWithCloud({
+      forceFull: true,
+      settingsOverride: localSettingsSnapshot,
+    });
+  } else if (isSameUserReturning) {
+    // Signed out locally with Keep Offline Copy, then signed back into the exact same account
+    setSanctumToken(res.token);
+    setStoredAuthMeta({
+      auth_source: res.user.auth_source,
+      uuid: res.user.uuid,
+      handle: res.user.handle,
+    });
+    useAuthStore.getState().setOfflineOwnerUuid(null);
+    hydrateStoresFromServer({ user: res.user, settings: res.settings, modules: res.modules });
+    await enqueueAllLocalForSync();
+    syncResult = await syncWithCloud({ forceFull: true });
+  } else if (canMergePureGuest && isBrandNewCloudAccount) {
+    // Unbacked Local Guest explicitly chose to carry local items into a brand-new cloud account
+    setSanctumToken(res.token);
+    setStoredAuthMeta({
+      auth_source: res.user.auth_source,
+      uuid: res.user.uuid,
+      handle: res.user.handle,
+    });
+    useAuthStore.getState().setUser(res.user);
+    useAuthStore.getState().setOfflineOwnerUuid(null);
+    await enqueueAllLocalForSync();
+    if (localPowerMode !== 'normal') {
+      await userApi.updateProfile({ power_mode: localPowerMode }).catch(() => {});
+    }
+    syncResult = await syncWithCloud({
       forceFull: true,
       settingsOverride: localSettingsSnapshot,
     });
   } else {
-    hydrateStoresFromServer({ user: res.user, settings: res.settings, modules: res.modules });
-    await enqueueAllLocalForSync();
-    await syncWithCloud({ forceFull: true });
+    // Switching accounts or clean sign-in: never leak previous user's modules, RPG, or DB data
+    if (!canMergePureGuest) {
+      await resetLocalAccountState();
+    } else if (prevKeyBundle && prevKeyBundle.userUuid !== res.user.uuid) {
+      // Merging pure local guest into an existing cloud user: clear mismatched keypair so new items use fresh/imported key
+      clearKeyBundle();
+    }
+
+    setSanctumToken(res.token);
+    setStoredAuthMeta({
+      auth_source: res.user.auth_source,
+      uuid: res.user.uuid,
+      handle: res.user.handle,
+    });
+    useAuthStore.getState().setOfflineOwnerUuid(null);
+    hydrateStoresFromServer(
+      { user: res.user, settings: res.settings, modules: res.modules },
+      { replaceModules: true },
+    );
+
+    if (canMergePureGuest) {
+      await enqueueAllLocalForSync();
+    }
+    syncResult = await syncWithCloud({
+      forceFull: true,
+      skipModulesUpload: true,
+    });
   }
 
   return {
     ...res,
     user: useAuthStore.getState().user,
+    syncResult,
+  };
+}
+
+export async function applyDecryptionKeysAndResync(
+  backup: PlanApeBackupFile,
+): Promise<{ synced: boolean; pulledCount: number; skippedUndecryptableCount: number }> {
+  await validateKeyBundleMaterials({
+    aesKeyJwk: backup.keys.aes_key_jwk,
+    ecdsaPrivateJwk: backup.keys.ecdsa_private_jwk,
+  });
+
+  const currentUserUuid = useAuthStore.getState().user?.uuid;
+  applyBackupKeysLocally({
+    ...backup,
+    user_uuid: currentUserUuid || backup.user_uuid,
+  });
+
+  const syncRes = await syncWithCloud({ forceFull: true, skipModulesUpload: true });
+  return {
+    synced: syncRes.status === 'synced',
+    pulledCount: syncRes.pulledCount ?? 0,
+    skippedUndecryptableCount: syncRes.skippedUndecryptableCount ?? 0,
   };
 }
 
@@ -883,6 +1021,7 @@ export async function restoreFromPlanApeBackup(
 
   const bundle = applyBackupKeysLocally(backup);
 
+  useAuthStore.getState().setOfflineOwnerUuid(null);
   useAuthStore.getState().patchUser({
     uuid: backup.user_uuid,
     handle: backup.handle || 'restored-ape',
@@ -922,12 +1061,18 @@ export async function restoreFromPlanApeBackup(
       uuid: res.user.uuid,
       handle: res.user.handle,
     });
-    hydrateStoresFromServer({ user: res.user, settings: res.settings, modules: res.modules });
+    hydrateStoresFromServer(
+      { user: res.user, settings: res.settings, modules: res.modules },
+      { replaceModules: true },
+    );
 
     if (backup.snapshot) {
       await enqueueAllLocalForSync();
     }
-    const syncRes = await syncWithCloud({ forceFull: true });
+    const syncRes = await syncWithCloud({
+      forceFull: true,
+      skipModulesUpload: !backup.snapshot,
+    });
     if (syncRes.status !== 'synced' && !backup.snapshot) {
       throw new Error(syncRes.error || 'Could not decrypt and restore cloud data.');
     }

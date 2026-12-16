@@ -65,7 +65,8 @@ interface ProgressionState {
   setPowerUpHidden: (hidden: boolean) => void;
   dismissSmartIntent: (slug: ModuleSlug) => void;
   dismissBackupPrompt: () => void;
-  hydrateModules: (list: UserModuleState[]) => void;
+  hydrateModules: (list: UserModuleState[], options?: { replace?: boolean }) => void;
+  setPowerModeRaw: (mode: PowerMode) => void;
   hydrateSettings: (settings: Partial<UserSettings>) => void;
   reconcileCountsFromData: (completedTasks: number, totalActions: number) => void;
   resetToDefaults: () => void;
@@ -275,22 +276,24 @@ export const useProgressionStore = create<ProgressionState>()(
 
       dismissBackupPrompt: () => set({ backupPromptDismissed: true }),
 
-      hydrateModules: (list) =>
+      setPowerModeRaw: (mode) => set({ powerMode: mode }),
+
+      hydrateModules: (list, options) =>
         set((state) => {
-          const merged = { ...state.modules };
+          const base = options?.replace ? createInitialModules() : { ...state.modules };
           for (const item of list) {
             const def = MODULE_MAP[item.slug];
             if (!def) continue;
-            const prevMod = merged[item.slug];
-            merged[item.slug] = {
-              ...prevMod,
+            const prevMod = options?.replace ? undefined : base[item.slug];
+            base[item.slug] = {
+              ...base[item.slug],
               ...item,
               unlocked: Boolean(item.unlocked || prevMod?.unlocked || def.stage === 0),
               unlocked_at: item.unlocked_at ?? prevMod?.unlocked_at ?? null,
               unlocked_via: item.unlocked_via ?? prevMod?.unlocked_via ?? null,
             };
           }
-          return { modules: merged };
+          return { modules: base };
         }),
 
       hydrateSettings: (settings) =>

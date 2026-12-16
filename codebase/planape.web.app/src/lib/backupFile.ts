@@ -58,11 +58,48 @@ export function downloadBlobFile(content: string, filename: string, mimeType: st
   window.setTimeout(() => URL.revokeObjectURL(url), 1500);
 }
 
-export function downloadPlanApeBackupFile(backup: PlanApeBackupFile): void {
+export function buildPlanApeBackupFilename(backup: PlanApeBackupFile): string {
   const safeHandle = (backup.handle || 'guest').replace(/[^a-z0-9-_]/gi, '-');
   const datePart = new Date().toISOString().slice(0, 10);
-  const filename = `planape-${safeHandle}-${datePart}.planape`;
-  downloadBlobFile(JSON.stringify(backup, null, 2), filename, 'application/json');
+  return `planape-${safeHandle}-${datePart}.planape`;
+}
+
+export function downloadPlanApeBackupFile(backup: PlanApeBackupFile): void {
+  downloadBlobFile(
+    JSON.stringify(backup, null, 2),
+    buildPlanApeBackupFilename(backup),
+    'application/json',
+  );
+}
+
+export async function shareOrDownloadPlanApeBackupFile(
+  backup: PlanApeBackupFile,
+): Promise<'shared' | 'downloaded' | 'cancelled'> {
+  const json = JSON.stringify(backup, null, 2);
+  const filename = buildPlanApeBackupFilename(backup);
+
+  if (typeof navigator !== 'undefined' && typeof navigator.share === 'function' && typeof File !== 'undefined') {
+    try {
+      const file = new File([json], filename, { type: 'application/json' });
+      const canShareFiles =
+        typeof navigator.canShare === 'function' ? navigator.canShare({ files: [file] }) : false;
+      if (canShareFiles) {
+        await navigator.share({
+          title: 'PlanApe Encrypted Backup (.planape)',
+          text: `Recovery Code: ${backup.recovery_code}`,
+          files: [file],
+        });
+        return 'shared';
+      }
+    } catch (err) {
+      if ((err as { name?: string })?.name === 'AbortError') {
+        return 'cancelled';
+      }
+    }
+  }
+
+  downloadBlobFile(json, filename, 'application/json');
+  return 'downloaded';
 }
 
 export function parsePlanApeBackupFile(rawText: string): PlanApeBackupFile {
