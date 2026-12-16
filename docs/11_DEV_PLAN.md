@@ -48,3 +48,11 @@
 - [x] Live full-stack FE <-> BE headless Chrome CDP E2E (`ALL_LIVE_FE_BE_E2E_PASSED=true`: `58` real API calls, `0` console errors, `0` page errors, `0` failed API responses) across Flows 1–10 (Day-1 `Today` -> `Habits` unlock `CelebrationOverlay` -> Anonymous E2EE Cloud Backup & `.planape` download -> `Habits` & Smart Intent -> `Money` Tier-1 to Tier-2 with `₹300` budget cap & `+₹500` jar deposit -> `Schedule`, `Power Up` & `Rest Day` -> `Settings` Dark Mode & Export -> `Quests & Boss` incl. `Switch to Co-Op` & `boss_strike` -> 2-user `Community` Borrow/Lend/Repay/Donate -> `/@handle` Public Profile -> fresh-origin `.planape` ECDSA challenge-verify & AES-GCM Cloud Restore)
 - [x] Finalize [`docs/12_STATUS_TRACKER.md`](./12_STATUS_TRACKER.md), [`docs/03_TECH_E2EE_SOCIAL.md`](./03_TECH_E2EE_SOCIAL.md), and pre-deployment handoff checklist
 - [ ] Deploy to live Firebase Hosting (`planape.web.app`) and Linux Laravel/MySQL/Redis/Horizon production server *(pending user infra)*
+
+## Phase 8 — Mobile-First UX, Auth Continuity, Archive & Time Slots (`2026-12-16`)
+- [x] Mobile legibility & theme polish (`color-scheme`, higher-contrast `--text-muted`, `16px` mobile inputs, 2-row `<sm` header in `AppShell`, top-center safe-area toasts)
+- [x] Account-switch module/state isolation (`progressionStore` `replaceModules`, `authStore` `offlineOwnerUuid` + `resetLocalAccountState()`, `sync.ts` clean switch & `applyDecryptionKeysAndResync()`)
+- [x] Mobile auth flows (`signInWithRedirect` + `consumeGoogleRedirectResult()` fallback, collapsible Apple Email with reset/reveal, `SignOutSheet`, `EncryptedVaultUnlockModal`, `navigator.share` `.planape` backup)
+- [x] Non-obstructive 5-step visual User Guide (`guideStore` + `UserGuideSheet` + header `? Guide` pill + Day-1 Quick Tour strip)
+- [x] Full editability (`MoneyEditSheet`, all-task editing in `TaskRow`, habit emoji/archive, budget & jar edits) + `ArchivePanel` with 5-second Undo toasts and 1-tap restore
+- [x] E2EE task dates & time slots (`start_time` / `end_time`), past/future date picker in `ScheduleWeekStrip`, per-date completed task history & `%` progress bar, and 4-tab `SettingsPage` layout

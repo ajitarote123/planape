@@ -34,8 +34,8 @@
 
 ### 2.3 Mode 3 — Google & Apple-Domain Email/Password
 - Powered by Firebase Auth (`theplanape`) exchanged for Laravel Sanctum Bearer tokens (`POST /api/v1/auth/firebase`).
-- **Strict Auth Guard (Client + Backend):** Only **Google Sign-In** and **Apple-domain Email/Password** (`@icloud.com`, `@me.com`, `@mac.com`, `@privaterelay.appleid.com`) are permitted.
-- **Seamless Account Upgrade:** A local guest or an anonymous `.planape` cloud user can link Google or Apple credentials later without losing UUIDs, unlocked modules, RPG progress, or encrypted items.
+- **Strict Auth Guard (Client + Backend):** Only **Google Sign-In** and **Apple-domain Email/Password** (`@icloud.com`, `@me.com`, `@mac.com`, `@privaterelay.appleid.com`) are permitted. Mobile PWAs fall back from popup to redirect OAuth cleanly, and switching accounts isolates unlocked modules and local IndexedDB state unless an unbacked guest explicitly chooses to merge.
+- **Seamless Account Upgrade & Key Unlock:** A local guest or an anonymous `.planape` cloud user can link Google or Apple credentials later without losing UUIDs, unlocked modules, RPG progress, or encrypted items; signing into an existing cloud account on a new device prompts immediately to import `.planape` decryption keys if undecryptable items exist.
 
 ---
 
@@ -74,7 +74,7 @@ As stages unlock, bottom navigation (mobile) / side rail (desktop) scales smooth
 
 | Pillar | Unlocks At | Tier 1 (Initial Simplicity) | Tier 2 / Expanded Depth |
 |---|---|---|---|
-| **`Today`** | Stage 0 (Minute 0) | Ultra-minimal flat checklist (title + 1-tap check-off; no subtasks, priorities, or tags). | **Stage 2 (`schedule`):** Due time, Today/Week strip, recurring tasks, reminders + **Floating `"Power Up"` toggle** (hideable, visible by default) revealing *Top-3 Focus stars, Important/Urgent pills, simple subtasks, and drag-reorder*. |
+| **`Today`** | Stage 0 (Minute 0) | Clean checklist + 1-tap edit, optional date & E2EE time-slot (`start_time`–`end_time`) picker, per-date completion `%`, Undo + Archive restore, and optional 5-step Quick Tour (`UserGuideSheet`). | **Stage 2 (`schedule`):** Persistent 7-day past/future strip, Overdue/Upcoming filters, recurring tasks, reminders + **Floating `"Power Up"` toggle** (*Top-3 Focus stars, Important/Urgent pills, simple subtasks, drag-reorder*). |
 | **`Habits`** | Stage 1 (`2` tasks done) | 1-tap daily habit check-ins + per-habit streak flames. | **Stage 2 Power Up:** Habit `"Rest Day"` skip without breaking streak.<br>**Stage 3:** 12-week Consistency Heatmap Grid + weekly frequency targets. |
 | **`Money`** | Stage 4 (`12` actions / Day 2) | Ultra-minimal daily `₹` Expense Log + single monthly spend limit + **Privacy Blur** toggle (`****` masking). | **Stage 5 (Auto-offered / Upgrade):** Full Income & Expense Cashbook, everyday Indian categories, `UPI/Cash/Card/Bank` tags, Monthly Category Budgets (with 80% push/in-app alert), Savings Jars, Recurring bills, and UTF-8 CSV Export. |
 | **`Progress`** | Stage 3 (`8` actions / Lvl 4) | **`Quests & Boss`:** Ape HP/Energy, Exhausted recovery state, 3 Daily Quests, Mystery Chests, Weekly Solo/Co-Op Boss Battle. | **Stage 5 (`Community`):** Following Inspiration Feed, Borrow Requests, Lend/Donate (`Rep+`), Borrow/Lend Ledger, `/@handle` Showcase.<br>**Stage 6 (`Insights`):** Recharts cross-pillar trend & category charts + complete Trophy & Outfit gallery. |
