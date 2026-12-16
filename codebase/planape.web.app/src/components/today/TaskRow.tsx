@@ -4,6 +4,7 @@ import {
   Bell,
   Calendar,
   Check,
+  Clock,
   GripVertical,
   ListChecks,
   Pencil,
@@ -20,6 +21,7 @@ import type { TaskItem, TaskPriority, TaskSubtask } from '@/types';
 import {
   extractDateAndTimeInputs,
   formatRecurrenceLabel,
+  formatTimeSlotLabel,
   isTaskOverdue,
 } from './taskUtils';
 
@@ -53,7 +55,6 @@ const PRIORITY_BADGES: Record<TaskPriority, { label: string; badgeClass: string 
 
 export function TaskRow({
   task,
-  scheduleUnlocked,
   powerUpActive,
   canAddFocus,
   dragControls,
@@ -66,6 +67,7 @@ export function TaskRow({
   const isDone = task.status === 'done';
   const overdue = isTaskOverdue(task);
   const dueText = formatDueLabel(task.due_at);
+  const slotText = formatTimeSlotLabel(task.start_time, task.end_time);
   const subtasks = task.subtasks ?? [];
   const completedSteps = subtasks.filter((s) => s.done).length;
   const priority = task.priority ?? 'normal';
@@ -79,7 +81,9 @@ export function TaskRow({
   const initialRemParts = extractDateAndTimeInputs(task.reminder_at);
   const [draftTitle, setDraftTitle] = useState(task.title);
   const [draftDate, setDraftDate] = useState(initialDateParts.dateStr);
-  const [draftTime, setDraftTime] = useState(initialRemParts.timeStr || initialDateParts.timeStr);
+  const [draftStartTime, setDraftStartTime] = useState(task.start_time ?? '');
+  const [draftEndTime, setDraftEndTime] = useState(task.end_time ?? '');
+  const [draftReminderTime, setDraftReminderTime] = useState(initialRemParts.timeStr);
   const [draftRecurrence, setDraftRecurrence] = useState(task.recurrence_rule ?? '');
   const [draftPriority, setDraftPriority] = useState<TaskPriority>(priority);
 
@@ -88,7 +92,9 @@ export function TaskRow({
     const rParts = extractDateAndTimeInputs(task.reminder_at);
     setDraftTitle(task.title);
     setDraftDate(dParts.dateStr);
-    setDraftTime(rParts.timeStr || (dParts.timeStr === '09:00' ? '' : dParts.timeStr));
+    setDraftStartTime(task.start_time ?? '');
+    setDraftEndTime(task.end_time ?? '');
+    setDraftReminderTime(rParts.timeStr);
     setDraftRecurrence(task.recurrence_rule ?? '');
     setDraftPriority(task.priority ?? 'normal');
     setEditing(true);
@@ -102,11 +108,11 @@ export function TaskRow({
     let dueAtIso: string | null = null;
     let remAtIso: string | null = null;
     if (draftDate) {
-      const t = draftTime || '09:00';
+      const t = draftReminderTime || draftStartTime || '09:00';
       const parsed = new Date(`${draftDate}T${t}:00`);
       if (!Number.isNaN(parsed.getTime())) {
         dueAtIso = parsed.toISOString();
-        if (draftTime) remAtIso = parsed.toISOString();
+        if (draftReminderTime) remAtIso = parsed.toISOString();
       }
     }
 
@@ -114,6 +120,8 @@ export function TaskRow({
       ...task,
       title: clean,
       due_at: dueAtIso,
+      start_time: draftStartTime || null,
+      end_time: draftEndTime || null,
       reminder_at: remAtIso,
       is_recurring: Boolean(draftRecurrence),
       recurrence_rule: draftRecurrence || null,
@@ -152,54 +160,6 @@ export function TaskRow({
     });
   };
 
-  // Ultra-clean Day 1 Stage 0/1 minimal flat task row
-  if (!scheduleUnlocked && !powerUpActive) {
-    return (
-      <motion.div
-        layout
-        initial={{ opacity: 0, y: 6 }}
-        animate={{ opacity: 1, y: 0 }}
-        exit={{ opacity: 0, scale: 0.96 }}
-        className={cn(
-          'group card-tactile flex items-center gap-3 px-4 py-3.5 transition-all',
-          isDone && 'opacity-65 bg-bg-secondary/50',
-        )}
-      >
-        <button
-          type="button"
-          onClick={(e) => onToggleDone(task, e)}
-          aria-label={isDone ? `Mark "${task.title}" as to-do` : `Complete "${task.title}"`}
-          className={cn(
-            'flex h-6 w-6 shrink-0 items-center justify-center rounded-full border-2 transition-all active:scale-90',
-            isDone
-              ? 'border-emerald-500 bg-emerald-500 text-white shadow-sm'
-              : 'border-border-strong bg-bg-card hover:border-accent-primary',
-          )}
-        >
-          {isDone && <Check className="h-3.5 w-3.5 stroke-[3]" />}
-        </button>
-
-        <span
-          className={cn(
-            'min-w-0 flex-1 text-sm sm:text-[15px] font-semibold leading-snug break-words',
-            isDone ? 'line-through text-text-muted' : 'text-text-primary',
-          )}
-        >
-          {task.title}
-        </span>
-
-        <button
-          type="button"
-          onClick={() => onDelete(task.uuid)}
-          aria-label={`Delete "${task.title}"`}
-          className="rounded-xl p-1.5 text-text-muted opacity-70 sm:opacity-0 sm:group-hover:opacity-100 focus:opacity-100 hover:bg-rose-500/10 hover:text-rose-500 transition-all"
-        >
-          <Trash2 className="h-4 w-4" />
-        </button>
-      </motion.div>
-    );
-  }
-
   return (
     <motion.div
       layout
@@ -210,7 +170,7 @@ export function TaskRow({
         'group card-tactile px-3.5 py-3 transition-all',
         powerUpActive && task.is_top_focus && !isDone && 'border-amber-500/45 bg-amber-500/[0.04]',
         overdue && !isDone && 'border-rose-500/40',
-        isDone && 'opacity-65 bg-bg-secondary/50',
+        isDone && 'opacity-75 bg-bg-secondary/50',
       )}
     >
       <div className="flex items-start gap-2.5">
@@ -247,14 +207,14 @@ export function TaskRow({
           <div className="flex items-start justify-between gap-2">
             <p
               className={cn(
-                'text-sm sm:text-[15px] font-semibold leading-snug break-words',
+                'text-base sm:text-[15px] font-semibold leading-snug break-words',
                 isDone ? 'line-through text-text-muted' : 'text-text-primary',
               )}
             >
               {task.title}
             </p>
 
-            {/* Quick Row Actions */}
+            {/* Quick Row Actions (Edit enabled on ALL tasks!) */}
             <div className="flex shrink-0 items-center gap-0.5">
               {powerUpActive && !isDone && (
                 <button
@@ -287,14 +247,14 @@ export function TaskRow({
                   aria-label="Toggle simple steps"
                   aria-expanded={subtasksOpen}
                   className={cn(
-                    'inline-flex items-center gap-1 rounded-xl px-1.5 py-1 text-[11px] font-bold transition-colors',
+                    'inline-flex items-center gap-1 rounded-xl px-1.5 py-1 text-xs font-bold transition-colors',
                     subtasksOpen || subtasks.length > 0
                       ? 'text-accent-primary hover:bg-accent-primary/10'
                       : 'text-text-muted hover:bg-bg-secondary hover:text-text-primary',
                   )}
                   title="Simple subtasks"
                 >
-                  <ListChecks className="h-3.5 w-3.5" />
+                  <ListChecks className="h-4 w-4" />
                   {subtasks.length > 0 && (
                     <span className="font-mono num-tabular">
                       {completedSteps}/{subtasks.length}
@@ -303,21 +263,19 @@ export function TaskRow({
                 </button>
               )}
 
-              {!isDone && (
-                <button
-                  type="button"
-                  onClick={() => (editing ? setEditing(false) : openEditor())}
-                  aria-label={`Edit "${task.title}"`}
-                  className={cn(
-                    'rounded-xl p-1.5 transition-colors',
-                    editing
-                      ? 'bg-accent-primary/10 text-accent-primary'
-                      : 'text-text-muted hover:bg-bg-secondary hover:text-text-primary',
-                  )}
-                >
-                  <Pencil className="h-3.5 w-3.5" />
-                </button>
-              )}
+              <button
+                type="button"
+                onClick={() => (editing ? setEditing(false) : openEditor())}
+                aria-label={`Edit "${task.title}"`}
+                className={cn(
+                  'rounded-xl p-1.5 transition-colors',
+                  editing
+                    ? 'bg-accent-primary/10 text-accent-primary'
+                    : 'text-text-muted hover:bg-bg-secondary hover:text-text-primary',
+                )}
+              >
+                <Pencil className="h-4 w-4" />
+              </button>
 
               <button
                 type="button"
@@ -325,18 +283,18 @@ export function TaskRow({
                 aria-label={`Delete "${task.title}"`}
                 className="rounded-xl p-1.5 text-text-muted hover:bg-rose-500/10 hover:text-rose-500 transition-colors"
               >
-                <Trash2 className="h-3.5 w-3.5" />
+                <Trash2 className="h-4 w-4" />
               </button>
             </div>
           </div>
 
-          {/* Meta Chips (Due Date, Reminder, Recurring, Priority) */}
-          {(dueText || task.is_recurring || (powerUpActive && priority !== 'normal')) && (
+          {/* Meta Chips (Due Date, Time Slot, Reminder, Recurring, Priority) */}
+          {(dueText || slotText || task.is_recurring || (powerUpActive && priority !== 'normal')) && (
             <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
               {dueText && (
                 <span
                   className={cn(
-                    'inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-bold',
+                    'inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-bold',
                     overdue && !isDone
                       ? 'bg-rose-500/15 text-rose-600 dark:text-rose-400'
                       : 'bg-bg-secondary text-text-secondary',
@@ -347,15 +305,22 @@ export function TaskRow({
                 </span>
               )}
 
+              {slotText && (
+                <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/10 px-2.5 py-0.5 text-xs font-bold text-emerald-700 dark:text-emerald-300">
+                  <Clock className="h-3 w-3" />
+                  <span>{slotText}</span>
+                </span>
+              )}
+
               {task.reminder_at && (
-                <span className="inline-flex items-center gap-1 rounded-full bg-indigo-500/10 px-2 py-0.5 text-[11px] font-bold text-indigo-600 dark:text-indigo-300">
+                <span className="inline-flex items-center gap-1 rounded-full bg-indigo-500/10 px-2.5 py-0.5 text-xs font-bold text-indigo-600 dark:text-indigo-300">
                   <Bell className="h-3 w-3" />
                   <span>Reminder</span>
                 </span>
               )}
 
               {task.is_recurring && (
-                <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/10 px-2 py-0.5 text-[11px] font-bold text-emerald-700 dark:text-emerald-300">
+                <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/10 px-2.5 py-0.5 text-xs font-bold text-emerald-700 dark:text-emerald-300">
                   <Repeat className="h-3 w-3" />
                   <span>{formatRecurrenceLabel(task.recurrence_rule)}</span>
                 </span>
@@ -364,7 +329,7 @@ export function TaskRow({
               {powerUpActive && priority !== 'normal' && (
                 <span
                   className={cn(
-                    'inline-flex items-center rounded-full border px-2 py-0.5 text-[11px] font-bold',
+                    'inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-bold',
                     PRIORITY_BADGES[priority].badgeClass,
                   )}
                 >
@@ -374,7 +339,7 @@ export function TaskRow({
             </div>
           )}
 
-          {/* Power-Up Inline Priority Pills (when expanded or always quick-switchable on edit) */}
+          {/* Power-Up Inline Priority Pills */}
           {powerUpActive && !isDone && !editing && (
             <div className="mt-2 flex flex-wrap items-center gap-1">
               {(['normal', 'important', 'urgent'] as const).map((p) => (
@@ -383,7 +348,7 @@ export function TaskRow({
                   type="button"
                   onClick={() => handlePriorityChange(p)}
                   className={cn(
-                    'rounded-full border px-2 py-0.5 text-[10px] font-bold transition-colors',
+                    'rounded-full border px-2.5 py-0.5 text-xs font-bold transition-colors',
                     priority === p
                       ? PRIORITY_BADGES[p].badgeClass
                       : 'border-transparent bg-transparent text-text-muted hover:bg-bg-secondary hover:text-text-secondary',
@@ -399,7 +364,7 @@ export function TaskRow({
           {powerUpActive && (subtasksOpen || (subtasks.length > 0 && !isDone)) && (
             <div className="mt-2.5 space-y-1.5 border-l-2 border-border pl-3">
               {subtasks.map((st) => (
-                <div key={st.id} className="flex items-center gap-2 text-xs">
+                <div key={st.id} className="flex items-center gap-2 text-sm">
                   <button
                     type="button"
                     onClick={() => onToggleSubtask(task, st.id)}
@@ -427,7 +392,7 @@ export function TaskRow({
                     aria-label={`Remove step "${st.title}"`}
                     className="rounded p-0.5 text-text-muted hover:text-rose-500"
                   >
-                    <X className="h-3 w-3" />
+                    <X className="h-3.5 w-3.5" />
                   </button>
                 </div>
               ))}
@@ -440,14 +405,14 @@ export function TaskRow({
                     onChange={(e) => setNewStepTitle(e.target.value)}
                     placeholder="Add a quick step..."
                     maxLength={100}
-                    className="min-w-0 flex-1 rounded-xl border border-border bg-bg-secondary/60 px-2.5 py-1 text-xs text-text-primary placeholder:text-text-muted focus:border-accent-primary focus:outline-none"
+                    className="min-w-0 flex-1 rounded-xl border border-border bg-bg-secondary/60 px-2.5 py-1.5 text-base sm:text-xs text-text-primary placeholder:text-text-muted focus:border-accent-primary focus:outline-none"
                   />
                   <button
                     type="submit"
                     disabled={!newStepTitle.trim()}
-                    className="inline-flex items-center gap-1 rounded-xl bg-accent-primary px-2.5 py-1 text-[11px] font-bold text-white disabled:opacity-45"
+                    className="inline-flex items-center gap-1 rounded-xl bg-accent-primary px-3 py-1.5 text-xs font-bold text-white disabled:opacity-45"
                   >
-                    <Plus className="h-3 w-3" />
+                    <Plus className="h-3.5 w-3.5" />
                     <span>Step</span>
                   </button>
                 </form>
@@ -455,7 +420,7 @@ export function TaskRow({
             </div>
           )}
 
-          {/* Inline Schedule & Task Editor */}
+          {/* Inline Schedule, Time Slot & Task Editor */}
           {editing && (
             <form
               onSubmit={handleSaveEdit}
@@ -466,11 +431,11 @@ export function TaskRow({
                 value={draftTitle}
                 onChange={(e) => setDraftTitle(e.target.value)}
                 aria-label="Edit task title"
-                className="w-full rounded-xl border border-border bg-bg-card px-3 py-1.5 text-xs font-semibold text-text-primary focus:border-accent-primary focus:outline-none"
+                className="w-full rounded-xl border border-border bg-bg-card px-3 py-2 text-base sm:text-sm font-semibold text-text-primary focus:border-accent-primary focus:outline-none"
               />
 
               <div className="flex flex-wrap items-center gap-2 text-xs">
-                <label className="inline-flex items-center gap-1 rounded-xl border border-border bg-bg-card px-2.5 py-1 text-text-secondary">
+                <label className="inline-flex items-center gap-1.5 rounded-xl border border-border bg-bg-card px-2.5 py-1.5 text-text-secondary">
                   <Calendar className="h-3.5 w-3.5" />
                   <input
                     type="date"
@@ -481,18 +446,41 @@ export function TaskRow({
                   />
                 </label>
 
-                <label className="inline-flex items-center gap-1 rounded-xl border border-border bg-bg-card px-2.5 py-1 text-text-secondary">
+                <label className="inline-flex items-center gap-1 rounded-xl border border-border bg-bg-card px-2.5 py-1.5 text-text-secondary">
+                  <Clock className="h-3.5 w-3.5 text-accent-primary" />
+                  <span>From</span>
+                  <input
+                    type="time"
+                    value={draftStartTime}
+                    onChange={(e) => setDraftStartTime(e.target.value)}
+                    aria-label="Edit slot start time"
+                    className="bg-transparent text-xs font-semibold text-text-primary focus:outline-none"
+                  />
+                </label>
+
+                <label className="inline-flex items-center gap-1 rounded-xl border border-border bg-bg-card px-2.5 py-1.5 text-text-secondary">
+                  <span>To</span>
+                  <input
+                    type="time"
+                    value={draftEndTime}
+                    onChange={(e) => setDraftEndTime(e.target.value)}
+                    aria-label="Edit slot end time"
+                    className="bg-transparent text-xs font-semibold text-text-primary focus:outline-none"
+                  />
+                </label>
+
+                <label className="inline-flex items-center gap-1 rounded-xl border border-border bg-bg-card px-2.5 py-1.5 text-text-secondary">
                   <Bell className="h-3.5 w-3.5 text-indigo-500" />
                   <input
                     type="time"
-                    value={draftTime}
-                    onChange={(e) => setDraftTime(e.target.value)}
+                    value={draftReminderTime}
+                    onChange={(e) => setDraftReminderTime(e.target.value)}
                     aria-label="Edit reminder time"
                     className="bg-transparent text-xs font-semibold text-text-primary focus:outline-none"
                   />
                 </label>
 
-                <label className="inline-flex items-center gap-1 rounded-xl border border-border bg-bg-card px-2.5 py-1 text-text-secondary">
+                <label className="inline-flex items-center gap-1 rounded-xl border border-border bg-bg-card px-2.5 py-1.5 text-text-secondary">
                   <Repeat className="h-3.5 w-3.5 text-emerald-500" />
                   <select
                     value={draftRecurrence}
@@ -517,7 +505,7 @@ export function TaskRow({
                       type="button"
                       onClick={() => setDraftPriority(p)}
                       className={cn(
-                        'rounded-full border px-2.5 py-0.5 text-[11px] font-bold transition-colors',
+                        'rounded-full border px-2.5 py-1 text-xs font-bold transition-colors',
                         draftPriority === p
                           ? PRIORITY_BADGES[p].badgeClass
                           : 'border-border bg-bg-card text-text-muted',
@@ -529,17 +517,35 @@ export function TaskRow({
                 </div>
               )}
 
-              <div className="flex items-center justify-end gap-2">
-                <button
-                  type="button"
-                  onClick={() => setEditing(false)}
-                  className="rounded-xl px-3 py-1 text-xs font-bold text-text-muted hover:bg-bg-card"
-                >
-                  Cancel
-                </button>
-                <button type="submit" className="btn-tactile-primary px-3.5 py-1 text-xs">
-                  Save
-                </button>
+              <div className="flex items-center justify-between gap-2">
+                {draftDate || draftStartTime || draftEndTime ? (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setDraftDate('');
+                      setDraftStartTime('');
+                      setDraftEndTime('');
+                      setDraftReminderTime('');
+                    }}
+                    className="rounded-xl px-2.5 py-1.5 text-xs font-bold text-text-muted hover:bg-bg-card"
+                  >
+                    Clear date/slot
+                  </button>
+                ) : (
+                  <span />
+                )}
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setEditing(false)}
+                    className="rounded-xl px-3 py-1.5 text-xs font-bold text-text-muted hover:bg-bg-card"
+                  >
+                    Cancel
+                  </button>
+                  <button type="submit" className="btn-tactile-primary px-3.5 py-1.5 text-xs">
+                    Save
+                  </button>
+                </div>
               </div>
             </form>
           )}

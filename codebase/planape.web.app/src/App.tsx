@@ -1,10 +1,14 @@
-import { Suspense, lazy, useEffect } from 'react';
+import { Suspense, lazy, useEffect, useState } from 'react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { Toaster } from 'react-hot-toast';
+import toast, { Toaster } from 'react-hot-toast';
 import { BrowserRouter, Navigate, Route, Routes, useParams } from 'react-router-dom';
+import { EncryptedVaultUnlockModal } from '@/components/auth/EncryptedVaultUnlockModal';
 import { ErrorBoundary } from '@/components/common/ErrorBoundary';
+import { UserGuideSheet } from '@/components/guide/UserGuideSheet';
 import { AppShell } from '@/components/layout/AppShell';
 import { useAutoSync } from '@/hooks/useSync';
+import { consumeGoogleRedirectResult } from '@/lib/firebase';
+import { linkOrSignInWithFirebaseToken } from '@/lib/sync';
 import { useThemeStore } from '@/store/themeStore';
 
 const TodayPage = lazy(() =>
@@ -62,16 +66,49 @@ function AtHandleRoute() {
 
 export function App() {
   const applyThemeToDom = useThemeStore((s) => s.applyThemeToDom);
+  const [redirectVaultUnlock, setRedirectVaultUnlock] = useState<{
+    open: boolean;
+    skippedCount: number;
+    handle: string;
+  }>({ open: false, skippedCount: 0, handle: '' });
   useAutoSync();
 
   useEffect(() => {
     applyThemeToDom();
   }, [applyThemeToDom]);
 
+  useEffect(() => {
+    void consumeGoogleRedirectResult()
+      .then(async (idToken) => {
+        if (!idToken) return;
+        const res = await linkOrSignInWithFirebaseToken(idToken, { mergeLocalGuest: false });
+        toast.success(`Signed in as @${res.user.handle}`);
+        const skipped = res.syncResult?.skippedUndecryptableCount ?? 0;
+        if (skipped > 0) {
+          setRedirectVaultUnlock({
+            open: true,
+            skippedCount: skipped,
+            handle: res.user.handle,
+          });
+        }
+      })
+      .catch((err) => {
+        toast.error(err instanceof Error ? err.message : 'Google redirect sign-in failed.');
+      });
+  }, []);
+
   return (
     <ErrorBoundary>
       <QueryClientProvider client={queryClient}>
         <BrowserRouter>
+          <UserGuideSheet />
+          <EncryptedVaultUnlockModal
+            open={redirectVaultUnlock.open}
+            skippedCount={redirectVaultUnlock.skippedCount}
+            handle={redirectVaultUnlock.handle}
+            onClose={() => setRedirectVaultUnlock({ open: false, skippedCount: 0, handle: '' })}
+            onUnlocked={() => setRedirectVaultUnlock({ open: false, skippedCount: 0, handle: '' })}
+          />
           <Suspense fallback={<PageFallback />}>
             <Routes>
               <Route element={<AppShell />}>
@@ -95,14 +132,17 @@ export function App() {
           </Suspense>
         </BrowserRouter>
         <Toaster
-          position="bottom-center"
+          position="top-center"
+          containerStyle={{
+            top: 'max(12px, env(safe-area-inset-top))',
+          }}
           toastOptions={{
             style: {
               borderRadius: '16px',
               background: 'var(--bg-card)',
               color: 'var(--text-primary)',
               border: '1px solid var(--border-color)',
-              fontSize: '13px',
+              fontSize: '14px',
               fontWeight: 700,
             },
           }}

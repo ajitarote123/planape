@@ -1,11 +1,11 @@
 import { useState, type FormEvent } from 'react';
-import { AlertTriangle, Plus, Trash2 } from 'lucide-react';
+import { AlertTriangle, Pencil, Plus, Trash2 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { PrivacyAmount } from '@/components/common/PrivacyAmount';
 import { CURRENCY_OPTIONS, EXPENSE_CATEGORIES, getCategoryMeta } from '@/constants/categories';
 import { cn } from '@/lib/cn';
 import { safeRandomUuid } from '@/lib/crypto';
-import { saveBudgetLocal } from '@/lib/db';
+import { restoreBudgetLocal, saveBudgetLocal } from '@/lib/db';
 import { parseMajorToPaise } from '@/lib/format';
 import { syncWithCloud } from '@/lib/sync';
 import { useAuthStore } from '@/store/authStore';
@@ -66,7 +66,26 @@ export function MoneyBudgetsPanel({
   const handleDeleteBudget = async (b: BudgetItem) => {
     try {
       await saveBudgetLocal({ ...b, deleted_at: new Date().toISOString() });
-      toast.success(`Removed ${b.category} budget`);
+      toast(
+        (t) => (
+          <div className="flex items-center gap-2 text-sm font-semibold">
+            <span>Removed {b.category} budget</span>
+            <button
+              type="button"
+              onClick={() => {
+                void restoreBudgetLocal(b.uuid).then(() => {
+                  if (isCloudBacked) void syncWithCloud();
+                });
+                toast.dismiss(t.id);
+              }}
+              className="font-extrabold text-emerald-600 dark:text-emerald-400 underline"
+            >
+              Undo
+            </button>
+          </div>
+        ),
+        { duration: 5000 },
+      );
       if (isCloudBacked) {
         void syncWithCloud();
       }
@@ -175,6 +194,17 @@ export function MoneyBudgetsPanel({
                         {isOver ? 'Over Budget' : '80%+ Warning'}
                       </span>
                     )}
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSelectedCategory(budget.category);
+                        setLimitInput(String(budget.limit_paise / 100));
+                      }}
+                      aria-label={`Edit ${meta.label} budget`}
+                      className="rounded-lg p-1 text-text-muted hover:text-accent-primary"
+                    >
+                      <Pencil className="h-3.5 w-3.5" />
+                    </button>
                     <button
                       type="button"
                       onClick={() => void handleDeleteBudget(budget)}

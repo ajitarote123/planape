@@ -3,6 +3,7 @@ import { addMonths, format, parseISO, subMonths } from 'date-fns';
 import { useLiveQuery } from 'dexie-react-hooks';
 import {
   ArrowRight,
+  ArchiveRestore,
   ChevronLeft,
   ChevronRight,
   Download,
@@ -71,6 +72,18 @@ export function MoneyPage() {
     () => db.savings_jars.filter((j) => !j.deleted_at).toArray(),
     [],
     [],
+  );
+  const removedMoneyCount = useLiveQuery(
+    async () => {
+      const [txs, buds, jars] = await Promise.all([
+        db.transactions.filter((t) => Boolean(t.deleted_at)).count(),
+        db.budgets.filter((b) => Boolean(b.deleted_at)).count(),
+        db.savings_jars.filter((j) => Boolean(j.deleted_at)).count(),
+      ]);
+      return txs + buds + jars;
+    },
+    [],
+    0,
   );
 
   const monthTransactions = useMemo(
@@ -434,6 +447,18 @@ export function MoneyPage() {
       )}
 
       {isTier2 && activeTab === 'jars' && <MoneySavingsJarsPanel jars={allJars} />}
+
+      {removedMoneyCount > 0 && (
+        <div className="flex justify-center pt-1">
+          <Link
+            to="/settings?tab=data"
+            className="inline-flex items-center gap-1.5 rounded-full border border-border bg-bg-card px-3.5 py-1.5 text-sm font-bold text-text-secondary hover:text-text-primary transition-colors"
+          >
+            <ArchiveRestore className="h-4 w-4 text-indigo-500" />
+            <span>Removed Cashbook Entries ({removedMoneyCount})</span>
+          </Link>
+        </div>
+      )}
     </div>
   );
 }

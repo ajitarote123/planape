@@ -231,11 +231,23 @@ export async function softDeleteTaskLocal(uuid: string): Promise<void> {
   await enqueueSyncItem('tasks', uuid, 'delete');
 }
 
+export async function restoreTaskLocal(uuid: string): Promise<TaskItem | null> {
+  const existing = await db.tasks.get(uuid);
+  if (!existing) return null;
+  return saveTaskLocal({ ...existing, deleted_at: null });
+}
+
 export async function saveHabitLocal(habit: HabitItem): Promise<HabitItem> {
   const stamped: HabitItem = { ...habit, updated_at: new Date().toISOString() };
   await db.habits.put(stamped);
   await enqueueSyncItem('habits', stamped.uuid, stamped.deleted_at ? 'delete' : 'upsert');
   return stamped;
+}
+
+export async function restoreHabitLocal(uuid: string): Promise<HabitItem | null> {
+  const existing = await db.habits.get(uuid);
+  if (!existing) return null;
+  return saveHabitLocal({ ...existing, deleted_at: null, archived_at: null });
 }
 
 export async function saveHabitLogLocal(log: HabitLogItem): Promise<HabitLogItem> {
@@ -260,6 +272,12 @@ export async function softDeleteTransactionLocal(uuid: string): Promise<void> {
   await enqueueSyncItem('transactions', uuid, 'delete');
 }
 
+export async function restoreTransactionLocal(uuid: string): Promise<TransactionItem | null> {
+  const existing = await db.transactions.get(uuid);
+  if (!existing) return null;
+  return saveTransactionLocal({ ...existing, deleted_at: null });
+}
+
 export async function saveBudgetLocal(budget: BudgetItem): Promise<BudgetItem> {
   const stamped: BudgetItem = { ...budget, updated_at: new Date().toISOString() };
   await db.budgets.put(stamped);
@@ -267,9 +285,21 @@ export async function saveBudgetLocal(budget: BudgetItem): Promise<BudgetItem> {
   return stamped;
 }
 
+export async function restoreBudgetLocal(uuid: string): Promise<BudgetItem | null> {
+  const existing = await db.budgets.get(uuid);
+  if (!existing) return null;
+  return saveBudgetLocal({ ...existing, deleted_at: null });
+}
+
 export async function saveSavingsJarLocal(jar: SavingsJarItem): Promise<SavingsJarItem> {
   const stamped: SavingsJarItem = { ...jar, updated_at: new Date().toISOString() };
   await db.savings_jars.put(stamped);
   await enqueueSyncItem('savings_jars', stamped.uuid, stamped.deleted_at ? 'delete' : 'upsert');
   return stamped;
+}
+
+export async function restoreSavingsJarLocal(uuid: string): Promise<SavingsJarItem | null> {
+  const existing = await db.savings_jars.get(uuid);
+  if (!existing) return null;
+  return saveSavingsJarLocal({ ...existing, deleted_at: null });
 }

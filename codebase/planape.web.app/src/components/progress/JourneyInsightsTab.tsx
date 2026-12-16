@@ -27,6 +27,7 @@ import {
 } from 'recharts';
 import { PrivacyAmount } from '@/components/common/PrivacyAmount';
 import { PlanApeMascot } from '@/components/mascot/PlanApeMascot';
+import { getDateWorkSummary, getTaskCompletedIsoDay } from '@/components/today/taskUtils';
 import { CURRENCY_OPTIONS, getCategoryMeta } from '@/constants/categories';
 import { getEffectiveActionThreshold, MODULE_MAP, MODULE_STAGES } from '@/constants/modules';
 import { APE_OUTFITS, EARNED_SKINS } from '@/constants/rpg';
@@ -79,17 +80,23 @@ export function JourneyInsightsTab() {
   const velocityData = useMemo(() => {
     const days = Array.from({ length: 14 }, (_, idx) => {
       const date = subDays(new Date(), 13 - idx);
+      const iso = format(date, 'yyyy-MM-dd');
+      const summary = getDateWorkSummary(tasks, iso);
       return {
-        iso: format(date, 'yyyy-MM-dd'),
+        iso,
         label: format(date, 'd MMM'),
         tasks: 0,
         habits: 0,
+        completedCount: summary.completedCount,
+        totalCount: summary.totalCount,
+        percent: summary.percent,
       };
     });
     const byDate = new Map(days.map((d) => [d.iso, d]));
     for (const task of tasks) {
-      if (task.status === 'done' && task.completed_at) {
-        const slot = byDate.get(task.completed_at.slice(0, 10));
+      const completedDay = getTaskCompletedIsoDay(task);
+      if (completedDay) {
+        const slot = byDate.get(completedDay);
         if (slot) slot.tasks += 1;
       }
     }
@@ -275,6 +282,34 @@ export function JourneyInsightsTab() {
               </div>
             );
           })}
+        </div>
+      </section>
+
+      {/* Last 7 Days Task Completion % */}
+      <section className="card-tactile p-4 sm:p-5 space-y-3">
+        <div>
+          <h2 className="text-base font-extrabold text-text-primary">
+            Recent Daily Completion Rate
+          </h2>
+          <p className="text-sm text-text-secondary">
+            How much of each day&apos;s task list you finished over the last 7 days.
+          </p>
+        </div>
+        <div className="grid grid-cols-7 gap-1.5">
+          {velocityData.slice(-7).map((day) => (
+            <div
+              key={day.iso}
+              className="flex flex-col items-center rounded-2xl border border-border bg-bg-secondary/50 px-1 py-2 text-center"
+            >
+              <span className="text-[11px] font-bold text-text-muted">{day.label}</span>
+              <span className="mt-1 font-mono text-sm font-extrabold text-accent-primary num-tabular">
+                {day.totalCount > 0 ? `${day.percent}%` : '—'}
+              </span>
+              <span className="text-[11px] font-semibold text-text-muted num-tabular">
+                {day.completedCount}/{day.totalCount}
+              </span>
+            </div>
+          ))}
         </div>
       </section>
 

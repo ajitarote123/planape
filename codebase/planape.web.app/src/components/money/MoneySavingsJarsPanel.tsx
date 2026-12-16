@@ -1,11 +1,11 @@
 import { useState, type FormEvent } from 'react';
-import { PiggyBank, Plus, Sparkles, Trash2 } from 'lucide-react';
+import { Pencil, PiggyBank, Plus, Sparkles, Trash2 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { PrivacyAmount } from '@/components/common/PrivacyAmount';
 import { CURRENCY_OPTIONS } from '@/constants/categories';
 import { useSoundEffects } from '@/hooks/useSoundEffects';
 import { safeRandomUuid } from '@/lib/crypto';
-import { saveSavingsJarLocal } from '@/lib/db';
+import { restoreSavingsJarLocal, saveSavingsJarLocal } from '@/lib/db';
 import { parseMajorToPaise } from '@/lib/format';
 import { syncWithCloud } from '@/lib/sync';
 import { useAuthStore } from '@/store/authStore';
@@ -32,6 +32,10 @@ export function MoneySavingsJarsPanel({ jars }: MoneySavingsJarsPanelProps) {
   const [targetInput, setTargetInput] = useState('');
   const [customDepositJarId, setCustomDepositJarId] = useState<string | null>(null);
   const [customDepositInput, setCustomDepositInput] = useState('');
+  const [editingJarId, setEditingJarId] = useState<string | null>(null);
+  const [editJarIcon, setEditJarIcon] = useState('🏺');
+  const [editJarName, setEditJarName] = useState('');
+  const [editJarTarget, setEditJarTarget] = useState('');
 
   const currencyMeta = CURRENCY_OPTIONS.find((c) => c.code === currency) ?? CURRENCY_OPTIONS[0];
 
@@ -109,12 +113,56 @@ export function MoneySavingsJarsPanel({ jars }: MoneySavingsJarsPanelProps) {
   const handleDeleteJar = async (jar: SavingsJarItem) => {
     try {
       await saveSavingsJarLocal({ ...jar, deleted_at: new Date().toISOString() });
-      toast.success(`Removed "${jar.name}" jar`);
+      toast(
+        (t) => (
+          <div className="flex items-center gap-2 text-sm font-semibold">
+            <span>Removed &ldquo;{jar.name}&rdquo; jar</span>
+            <button
+              type="button"
+              onClick={() => {
+                void restoreSavingsJarLocal(jar.uuid).then(() => {
+                  if (isCloudBacked) void syncWithCloud();
+                });
+                toast.dismiss(t.id);
+              }}
+              className="font-extrabold text-emerald-600 dark:text-emerald-400 underline"
+            >
+              Undo
+            </button>
+          </div>
+        ),
+        { duration: 5000 },
+      );
       if (isCloudBacked) {
         void syncWithCloud();
       }
     } catch (err) {
       toast.error(err instanceof Error ? err.message : 'Could not delete savings jar.');
+    }
+  };
+
+  const handleSaveJarEdit = async (jar: SavingsJarItem, e: FormEvent) => {
+    e.preventDefault();
+    const cleanName = editJarName.trim();
+    const targetPaise = parseMajorToPaise(editJarTarget);
+    if (!cleanName || targetPaise <= 0) {
+      toast.error('Enter a valid jar name and target amount.');
+      return;
+    }
+    try {
+      await saveSavingsJarLocal({
+        ...jar,
+        name: cleanName,
+        icon: editJarIcon.trim() || '🏺',
+        target_paise: targetPaise,
+      });
+      setEditingJarId(null);
+      toast.success(`Updated "${cleanName}"`);
+      if (isCloudBacked) {
+        void syncWithCloud();
+      }
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Could not update jar.');
     }
   };
 
@@ -227,15 +275,71 @@ export function MoneySavingsJarsPanel({ jars }: MoneySavingsJarsPanelProps) {
                     </div>
                   </div>
 
-                  <button
-                    type="button"
-                    onClick={() => void handleDeleteJar(jar)}
-                    aria-label={`Delete ${jar.name} jar`}
-                    className="rounded-lg p-1 text-text-muted hover:text-rose-500"
-                  >
-                    <Trash2 className="h-3.5 w-3.5" />
-                  </button>
+                  <div className="flex items-center gap-1">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (editingJarId === jar.uuid) {
+                          setEditingJarId(null);
+                        } else {
+                          setEditingJarId(jar.uuid);
+                          setEditJarIcon(jar.icon || '🏺');
+                          setEditJarName(jar.name);
+                          setEditJarTarget(String(jar.target_paise / 100));
+                        }
+                      }}
+                      aria-label={`Edit ${jar.name} jar`}
+                      className="rounded-lg p-1 text-text-muted hover:text-accent-primary"
+                    >
+                      <Pencil className="h-3.5 w-3.5" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => void handleDeleteJar(jar)}
+                      aria-label={`Delete ${jar.name} jar`}
+                      className="rounded-lg p-1 text-text-muted hover:text-rose-500"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
                 </div>
+
+                {editingJarId === jar.uuid && (
+                  <form
+                    onSubmit={(e) => void handleSaveJarEdit(jar, e)}
+                    className="flex flex-wrap items-center gap-2 rounded-xl border border-border bg-bg-secondary/60 p-2.5"
+                  >
+                    <input
+                      type="text"
+                      maxLength={4}
+                      value={editJarIcon}
+                      onChange={(e) => setEditJarIcon(e.target.value)}
+                      aria-label="Edit jar emoji"
+                      className="w-11 rounded-xl border border-border bg-bg-primary px-2 py-1.5 text-center text-base"
+                    />
+                    <input
+                      type="text"
+                      value={editJarName}
+                      onChange={(e) => setEditJarName(e.target.value)}
+                      aria-label="Edit jar name"
+                      required
+                      className="min-w-0 flex-1 rounded-xl border border-border bg-bg-primary px-2.5 py-1.5 text-sm font-semibold text-text-primary"
+                    />
+                    <input
+                      type="number"
+                      min="1"
+                      step="any"
+                      value={editJarTarget}
+                      onChange={(e) => setEditJarTarget(e.target.value)}
+                      aria-label="Edit jar target"
+                      required
+                      className="w-24 rounded-xl border border-border bg-bg-primary px-2.5 py-1.5 font-mono text-sm font-bold text-text-primary"
+                    />
+                    <button type="submit" className="btn-tactile-primary px-3 py-1.5 text-xs">
+                      Save
+                    </button>
+                  </form>
+                )}
 
                 <div className="h-2.5 w-full overflow-hidden rounded-full bg-bg-secondary">
                   <div

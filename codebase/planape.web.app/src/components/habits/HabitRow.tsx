@@ -1,6 +1,6 @@
 import { useState, type FormEvent, type MouseEvent } from 'react';
 import { motion } from 'framer-motion';
-import { Check, Moon, Pencil, Trash2 } from 'lucide-react';
+import { Archive, Check, Moon, Pencil, Trash2 } from 'lucide-react';
 import { cn } from '@/lib/cn';
 import type { HabitItem } from '@/types';
 import type { HabitStreakSummary } from './habitUtils';
@@ -13,6 +13,7 @@ interface HabitRowProps {
   onCheckDone: (habit: HabitItem, event: MouseEvent<HTMLButtonElement>) => void;
   onLogRest: (habit: HabitItem, event: MouseEvent<HTMLButtonElement>) => void;
   onUpdate: (updated: HabitItem) => void;
+  onArchive?: (uuid: string) => void;
   onDelete: (uuid: string) => void;
 }
 
@@ -24,10 +25,12 @@ export function HabitRow({
   onCheckDone,
   onLogRest,
   onUpdate,
+  onArchive,
   onDelete,
 }: HabitRowProps) {
   const [editing, setEditing] = useState(false);
   const [draftName, setDraftName] = useState(habit.name);
+  const [draftIcon, setDraftIcon] = useState(habit.icon || '✨');
   const [draftTarget, setDraftTarget] = useState(habit.target_days_per_week ?? 7);
 
   const isDoneToday = todayStatus === 'done';
@@ -41,6 +44,7 @@ export function HabitRow({
     onUpdate({
       ...habit,
       name: clean,
+      icon: draftIcon.trim() || '✨',
       target_days_per_week: draftTarget,
     });
     setEditing(false);
@@ -58,9 +62,9 @@ export function HabitRow({
         isRestToday && 'border-indigo-500/35 bg-indigo-500/[0.05]',
       )}
     >
-      <div className="flex items-center justify-between gap-3">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         {/* Left: Emoji + Name + Streak Flame */}
-        <div className="flex min-w-0 flex-1 items-center gap-3">
+        <div className="flex min-w-0 flex-1 items-start sm:items-center gap-3">
           <div
             className={cn(
               'flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl text-xl transition-transform',
@@ -77,7 +81,7 @@ export function HabitRow({
 
           <div className="min-w-0 flex-1">
             <div className="flex flex-wrap items-center gap-2">
-              <h3 className="truncate text-sm sm:text-[15px] font-extrabold text-text-primary">
+              <h3 className="text-base sm:text-[15px] font-extrabold text-text-primary break-words leading-snug">
                 {habit.name}
               </h3>
               <span
@@ -126,7 +130,7 @@ export function HabitRow({
         </div>
 
         {/* Right: Actions (Rest Day + 1-Tap Check-In) */}
-        <div className="flex shrink-0 items-center gap-1.5">
+        <div className="flex flex-wrap items-center justify-end gap-1.5">
           {tier2Active && !isDoneToday && (
             <button
               type="button"
@@ -134,14 +138,14 @@ export function HabitRow({
               aria-pressed={isRestToday}
               title="Log a planned Rest Day — keeps streak intact & protects Ape HP"
               className={cn(
-                'inline-flex items-center gap-1 rounded-2xl border px-2.5 py-2 text-xs font-bold transition-all active:scale-95',
+                'inline-flex items-center gap-1 rounded-2xl border px-3 py-2 text-xs font-bold transition-all active:scale-95',
                 isRestToday
                   ? 'border-indigo-500/50 bg-indigo-500/15 text-indigo-600 dark:text-indigo-300'
                   : 'border-border bg-bg-secondary/70 text-text-secondary hover:border-indigo-400 hover:text-indigo-600',
               )}
             >
               <Moon className="h-3.5 w-3.5" />
-              <span className="hidden sm:inline">{isRestToday ? 'Rested' : 'Rest Day'}</span>
+              <span>{isRestToday ? 'Rested' : 'Rest Day'}</span>
             </button>
           )}
 
@@ -165,22 +169,35 @@ export function HabitRow({
             type="button"
             onClick={() => {
               setDraftName(habit.name);
+              setDraftIcon(habit.icon || '✨');
               setDraftTarget(habit.target_days_per_week ?? 7);
               setEditing((prev) => !prev);
             }}
             aria-label={`Edit "${habit.name}"`}
-            className="rounded-xl p-1.5 text-text-muted opacity-70 sm:opacity-0 sm:group-hover:opacity-100 focus:opacity-100 hover:bg-bg-secondary hover:text-text-primary transition-all"
+            className="rounded-xl p-2 text-text-muted hover:bg-bg-secondary hover:text-text-primary transition-all"
           >
-            <Pencil className="h-3.5 w-3.5" />
+            <Pencil className="h-4 w-4" />
           </button>
+
+          {onArchive && (
+            <button
+              type="button"
+              onClick={() => onArchive(habit.uuid)}
+              aria-label={`Archive "${habit.name}"`}
+              title="Archive habit"
+              className="rounded-xl p-2 text-text-muted hover:bg-bg-secondary hover:text-indigo-500 transition-all"
+            >
+              <Archive className="h-4 w-4" />
+            </button>
+          )}
 
           <button
             type="button"
             onClick={() => onDelete(habit.uuid)}
             aria-label={`Delete "${habit.name}"`}
-            className="rounded-xl p-1.5 text-text-muted opacity-70 sm:opacity-0 sm:group-hover:opacity-100 focus:opacity-100 hover:bg-rose-500/10 hover:text-rose-500 transition-all"
+            className="rounded-xl p-2 text-text-muted hover:bg-rose-500/10 hover:text-rose-500 transition-all"
           >
-            <Trash2 className="h-3.5 w-3.5" />
+            <Trash2 className="h-4 w-4" />
           </button>
         </div>
       </div>
@@ -193,10 +210,18 @@ export function HabitRow({
         >
           <input
             type="text"
+            value={draftIcon}
+            onChange={(e) => setDraftIcon(e.target.value)}
+            maxLength={4}
+            aria-label="Edit habit emoji"
+            className="w-12 rounded-xl border border-border bg-bg-secondary/60 px-2 py-2 text-center text-base font-semibold text-text-primary focus:border-accent-primary focus:outline-none"
+          />
+          <input
+            type="text"
             value={draftName}
             onChange={(e) => setDraftName(e.target.value)}
             aria-label="Edit habit name"
-            className="min-w-0 flex-1 rounded-xl border border-border bg-bg-secondary/60 px-3 py-1.5 text-xs font-semibold text-text-primary focus:border-accent-primary focus:outline-none"
+            className="min-w-0 flex-1 rounded-xl border border-border bg-bg-secondary/60 px-3 py-2 text-base sm:text-sm font-semibold text-text-primary focus:border-accent-primary focus:outline-none"
           />
 
           {tier2Active && (

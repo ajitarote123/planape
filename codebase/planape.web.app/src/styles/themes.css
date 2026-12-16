@@ -2,13 +2,14 @@
 
 :root,
 [data-skin='classic-jungle'] {
+  color-scheme: light;
   --bg-primary: #f7faf8;
   --bg-secondary: #eaf3ed;
   --bg-card: #ffffff;
   --bg-elevated: #f2f8f4;
   --text-primary: #0f172a;
-  --text-secondary: #334155;
-  --text-muted: #64748b;
+  --text-secondary: #1e293b;
+  --text-muted: #475569;
   --accent-primary: #10b981;
   --accent-primary-hover: #059669;
   --accent-primary-shadow: #047857;
@@ -33,13 +34,14 @@
 
 .dark,
 .dark[data-skin='classic-jungle'] {
+  color-scheme: dark;
   --bg-primary: #0b1310;
   --bg-secondary: #121f19;
   --bg-card: #16261f;
   --bg-elevated: #1c3027;
   --text-primary: #f1f5f9;
-  --text-secondary: #cbd5e1;
-  --text-muted: #94a3b8;
+  --text-secondary: #dbe4f0;
+  --text-muted: #a8b8cc;
   --accent-primary: #10b981;
   --accent-primary-hover: #34d399;
   --accent-primary-shadow: #065f46;
@@ -64,13 +66,14 @@
 
 /* Skin 2: Sunset Saffron (Earned via Level 3 / 7-day Streak) */
 [data-skin='sunset-saffron'] {
+  color-scheme: light;
   --bg-primary: #fffaf5;
   --bg-secondary: #ffefe0;
   --bg-card: #ffffff;
   --bg-elevated: #fff4ea;
   --text-primary: #1e140e;
-  --text-secondary: #4a3326;
-  --text-muted: #7c6050;
+  --text-secondary: #3b271c;
+  --text-muted: #634b3d;
   --accent-primary: #f97316;
   --accent-primary-hover: #ea580c;
   --accent-primary-shadow: #c2410c;
@@ -88,13 +91,14 @@
 }
 
 .dark[data-skin='sunset-saffron'] {
+  color-scheme: dark;
   --bg-primary: #150f0c;
   --bg-secondary: #201611;
   --bg-card: #261b15;
   --bg-elevated: #31231b;
   --text-primary: #fdf7f2;
-  --text-secondary: #e7d3c6;
-  --text-muted: #aa8e7e;
+  --text-secondary: #efe0d6;
+  --text-muted: #bfa393;
   --accent-primary: #fb923c;
   --accent-primary-hover: #fdba74;
   --accent-primary-shadow: #c2410c;
@@ -113,13 +117,14 @@
 
 /* Skin 3: Midnight Arcade (Earned via Weekly Boss Victory / Level 5) */
 [data-skin='midnight-arcade'] {
+  color-scheme: light;
   --bg-primary: #f5f7ff;
   --bg-secondary: #e9edff;
   --bg-card: #ffffff;
   --bg-elevated: #eef1ff;
   --text-primary: #0f1328;
-  --text-secondary: #313860;
-  --text-muted: #646c94;
+  --text-secondary: #262d52;
+  --text-muted: #4f5780;
   --accent-primary: #6366f1;
   --accent-primary-hover: #4f46e5;
   --accent-primary-shadow: #3730a3;
@@ -137,13 +142,14 @@
 }
 
 .dark[data-skin='midnight-arcade'] {
+  color-scheme: dark;
   --bg-primary: #090b16;
   --bg-secondary: #101428;
   --bg-card: #151a33;
   --bg-elevated: #1c2242;
   --text-primary: #f0f4ff;
-  --text-secondary: #c7d2fe;
-  --text-muted: #8b95c9;
+  --text-secondary: #d8e0ff;
+  --text-muted: #a3aee0;
   --accent-primary: #818cf8;
   --accent-primary-hover: #a5b4fc;
   --accent-primary-shadow: #4338ca;
@@ -162,13 +168,14 @@
 
 /* Skin 4: Royal Gold (Earned via Rep+ Patron / Level 7) */
 [data-skin='royal-gold'] {
+  color-scheme: light;
   --bg-primary: #fffdf5;
   --bg-secondary: #fef6db;
   --bg-card: #ffffff;
   --bg-elevated: #fff9e6;
   --text-primary: #1c1608;
-  --text-secondary: #4a3b18;
-  --text-muted: #7a683e;
+  --text-secondary: #3a2e12;
+  --text-muted: #635330;
   --accent-primary: #d97706;
   --accent-primary-hover: #b45309;
   --accent-primary-shadow: #92400e;
@@ -186,13 +193,14 @@
 }
 
 .dark[data-skin='royal-gold'] {
+  color-scheme: dark;
   --bg-primary: #110f09;
   --bg-secondary: #1b170e;
   --bg-card: #221d12;
   --bg-elevated: #2c2517;
   --text-primary: #fefce8;
-  --text-secondary: #e8dbb3;
-  --text-muted: #a6976c;
+  --text-secondary: #efe5c4;
+  --text-muted: #bfb188;
   --accent-primary: #fbbf24;
   --accent-primary-hover: #fcd34d;
   --accent-primary-shadow: #b45309;

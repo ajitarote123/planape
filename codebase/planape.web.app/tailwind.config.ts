@@ -10,6 +10,7 @@ const config: Config = {
           primary: 'var(--bg-primary)',
           secondary: 'var(--bg-secondary)',
           card: 'var(--bg-card)',
+          elevated: 'var(--bg-elevated)',
         },
         text: {
           primary: 'var(--text-primary)',
@@ -23,7 +24,10 @@ const config: Config = {
           gem: 'var(--gem-color)',
           fire: 'var(--streak-fire)',
         },
-        border: 'var(--border-color)',
+        border: {
+          DEFAULT: 'var(--border-color)',
+          strong: 'var(--border-strong)',
+        },
       },
       fontFamily: {
         sans: ['"Plus Jakarta Sans"', 'Inter', 'system-ui', 'sans-serif'],

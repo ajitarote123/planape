@@ -1,7 +1,7 @@
 import { useMemo, useState, type MouseEvent } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { AnimatePresence } from 'framer-motion';
-import { ArrowRight, Flame, Lock, Moon, Sparkles, Swords, Zap } from 'lucide-react';
+import { ArrowRight, ArchiveRestore, Flame, Lock, Moon, Sparkles, Swords, Zap } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { Link } from 'react-router-dom';
 import { ConfettiCanvas } from '@/components/celebrations/ConfettiCanvas';
@@ -21,7 +21,7 @@ import { useSoundEffects } from '@/hooks/useSoundEffects';
 import { getSanctumToken } from '@/lib/api';
 import { cn } from '@/lib/cn';
 import { safeRandomUuid } from '@/lib/crypto';
-import { db, saveHabitLocal, saveHabitLogLocal } from '@/lib/db';
+import { db, restoreHabitLocal, saveHabitLocal, saveHabitLogLocal } from '@/lib/db';
 import { getLocalIsoDate } from '@/lib/format';
 import { syncWithCloud } from '@/lib/sync';
 import { useProgressionStore } from '@/store/progressionStore';
@@ -61,6 +61,11 @@ export function HabitsPage() {
   const rawHabits = useLiveQuery(
     () => db.habits.filter((h) => !h.deleted_at && !h.archived_at).toArray(),
     [],
+  );
+  const removedHabitsCount = useLiveQuery(
+    () => db.habits.filter((h) => Boolean(h.deleted_at || h.archived_at)).count(),
+    [],
+    0,
   );
   const rawLogs = useLiveQuery(() => db.habit_logs.toArray(), []);
 
@@ -246,6 +251,45 @@ export function HabitsPage() {
     }
   };
 
+  const showUndoToast = (uuid: string, name: string, label: string) => {
+    toast(
+      (t) => (
+        <div className="flex items-center gap-2 text-sm font-semibold">
+          <span>
+            {label} &ldquo;{name}&rdquo;
+          </span>
+          <button
+            type="button"
+            onClick={() => {
+              void restoreHabitLocal(uuid).then(() => {
+                if (getSanctumToken()) void syncWithCloud();
+              });
+              toast.dismiss(t.id);
+              toast.success(`Restored "${name}"`);
+            }}
+            className="font-extrabold text-emerald-600 dark:text-emerald-400 underline"
+          >
+            Undo
+          </button>
+        </div>
+      ),
+      { duration: 5000 },
+    );
+  };
+
+  const handleArchiveHabit = async (uuid: string) => {
+    const target = habits.find((h) => h.uuid === uuid);
+    if (!target) return;
+    await saveHabitLocal({
+      ...target,
+      archived_at: new Date().toISOString(),
+    });
+    showUndoToast(uuid, target.name, 'Archived');
+    if (getSanctumToken()) {
+      void syncWithCloud();
+    }
+  };
+
   const handleDeleteHabit = async (uuid: string) => {
     const target = habits.find((h) => h.uuid === uuid);
     if (!target) return;
@@ -253,7 +297,7 @@ export function HabitsPage() {
       ...target,
       deleted_at: new Date().toISOString(),
     });
-    toast('Habit deleted');
+    showUndoToast(uuid, target.name, 'Removed');
     if (getSanctumToken()) {
       void syncWithCloud();
     }
@@ -393,6 +437,7 @@ export function HabitsPage() {
                   onCheckDone={handleCheckDone}
                   onLogRest={handleLogRest}
                   onUpdate={handleUpdateHabit}
+                  onArchive={handleArchiveHabit}
                   onDelete={handleDeleteHabit}
                 />
               ))}
@@ -431,6 +476,18 @@ export function HabitsPage() {
               {nextUnlock.current}/{nextUnlock.target}
             </span>
           )}
+        </div>
+      )}
+
+      {removedHabitsCount > 0 && (
+        <div className="flex justify-center pt-1">
+          <Link
+            to="/settings?tab=data"
+            className="inline-flex items-center gap-1.5 rounded-full border border-border bg-bg-card px-3.5 py-1.5 text-sm font-bold text-text-secondary hover:text-text-primary transition-colors"
+          >
+            <ArchiveRestore className="h-4 w-4 text-indigo-500" />
+            <span>Archived / Removed Habits ({removedHabitsCount})</span>
+          </Link>
         </div>
       )}
     </div>

@@ -24,6 +24,73 @@ export function getTaskDueIsoDay(task: TaskItem): string | null {
   }
 }
 
+export function getTaskCompletedIsoDay(task: TaskItem): string | null {
+  if (task.status !== 'done' || !task.completed_at) return null;
+  try {
+    return getLocalIsoDate(parseISO(task.completed_at));
+  } catch {
+    return null;
+  }
+}
+
+function formatHHmmTo12h(hhmm: string): string {
+  const parts = hhmm.split(':');
+  if (parts.length < 2) return hhmm;
+  const h = Number(parts[0]);
+  const m = Number(parts[1]);
+  if (Number.isNaN(h) || Number.isNaN(m)) return hhmm;
+  const d = new Date();
+  d.setHours(h, m, 0, 0);
+  return format(d, 'h:mm a');
+}
+
+export function formatTimeSlotLabel(
+  startTime?: string | null,
+  endTime?: string | null,
+): string {
+  if (!startTime && !endTime) return '';
+  if (startTime && endTime) {
+    return `${formatHHmmTo12h(startTime)} – ${formatHHmmTo12h(endTime)}`;
+  }
+  if (startTime) {
+    return formatHHmmTo12h(startTime);
+  }
+  return `Until ${formatHHmmTo12h(endTime!)}`;
+}
+
+export function getDateWorkSummary(
+  tasks: TaskItem[],
+  targetIso: string,
+  todayIso = getLocalIsoDate(),
+): {
+  completedCount: number;
+  pendingCount: number;
+  totalCount: number;
+  percent: number;
+} {
+  let completedCount = 0;
+  let pendingCount = 0;
+
+  for (const task of tasks) {
+    if (task.deleted_at) continue;
+    const dueDay = getTaskDueIsoDay(task);
+    const completedDay = getTaskCompletedIsoDay(task);
+
+    if (task.status === 'done') {
+      if (completedDay === targetIso || (!completedDay && dueDay === targetIso)) {
+        completedCount += 1;
+      }
+    } else if (dueDay === targetIso || (targetIso === todayIso && !dueDay)) {
+      pendingCount += 1;
+    }
+  }
+
+  const totalCount = completedCount + pendingCount;
+  const percent = totalCount > 0 ? Math.round((completedCount / totalCount) * 100) : 0;
+
+  return { completedCount, pendingCount, totalCount, percent };
+}
+
 export function buildNextRecurringTask(task: TaskItem): TaskItem | null {
   if (!task.is_recurring || !task.recurrence_rule) return null;
 

@@ -105,6 +105,8 @@ export interface TaskItem {
   is_top_focus?: boolean;
   subtasks?: TaskSubtask[];
   due_at: string | null;
+  start_time?: string | null;
+  end_time?: string | null;
   reminder_at: string | null;
   reminder_label?: string | null;
   is_recurring: boolean;
@@ -123,6 +125,8 @@ export interface TaskEncryptedPayload {
   priority?: TaskPriority;
   is_top_focus?: boolean;
   subtasks?: TaskSubtask[];
+  start_time?: string | null;
+  end_time?: string | null;
   reminder_label?: string | null;
 }
 

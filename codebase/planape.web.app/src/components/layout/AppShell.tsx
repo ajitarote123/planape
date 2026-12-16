@@ -2,6 +2,7 @@ import { useState } from 'react';
 import {
   CheckCircle2,
   Flame,
+  HelpCircle,
   IndianRupee,
   Lock,
   Settings,
@@ -17,6 +18,7 @@ import { MODULE_STAGES } from '@/constants/modules';
 import { cn } from '@/lib/cn';
 import { getTimeGreeting } from '@/lib/format';
 import { useAuthStore } from '@/store/authStore';
+import { useGuideStore } from '@/store/guideStore';
 import { useProgressionStore } from '@/store/progressionStore';
 import { useRpgStore } from '@/store/rpgStore';
 import { useThemeStore } from '@/store/themeStore';
@@ -34,6 +36,9 @@ interface NavPillar {
 export function AppShell() {
   const user = useAuthStore((s) => s.user);
   const isCloudBacked = useAuthStore((s) => s.isCloudBacked);
+  const offlineOwnerUuid = useAuthStore((s) => s.offlineOwnerUuid);
+  const openGuide = useGuideStore((s) => s.openGuide);
+  const hasSeenGuide = useGuideStore((s) => s.hasSeenGuide);
   const isUnlocked = useProgressionStore((s) => s.isUnlocked);
   const getNextUnlockProgress = useProgressionStore((s) => s.getNextUnlockProgress);
   const coins = useRpgStore((s) => s.coins);
@@ -81,46 +86,144 @@ export function AppShell() {
 
       {/* Top Tactile Header */}
       <header className="sticky top-0 z-40 border-b border-border bg-glass pt-safe">
-        <div className="mx-auto flex max-w-4xl items-center justify-between gap-2 px-3 py-2.5 sm:px-5">
-          {/* [Ape + Greeting] */}
-          <Link to="/" className="flex min-w-0 items-center gap-2.5 group">
-            <PlanApeMascot
-              mood={isExhausted ? 'exhausted' : mascotMood}
-              outfit={activeOutfit}
-              size="xs"
-            />
-            <div className="min-w-0 leading-tight">
-              <p className="truncate text-sm font-extrabold text-text-primary group-hover:text-accent-primary transition-colors">
-                {getTimeGreeting(user.name === 'Friend' ? undefined : user.name)}
-              </p>
-              <div className="flex items-center gap-1.5 text-[11px] font-semibold text-text-muted">
-                <span>Lvl {level}</span>
-                {isCloudBacked && user.handle ? (
-                  <span className="truncate">· @{user.handle}</span>
-                ) : (
-                  <span>· Local Guest</span>
-                )}
-                {isOffline && (
-                  <span className="inline-flex items-center gap-0.5 text-amber-500">
-                    <WifiOff className="h-3 w-3" />
-                  </span>
-                )}
+        <div className="mx-auto max-w-4xl px-3 py-2.5 sm:px-5 space-y-2 sm:space-y-0">
+          <div className="flex items-center justify-between gap-2">
+            {/* [Ape + Greeting] */}
+            <div className="flex min-w-0 flex-1 items-center gap-2.5">
+              <Link to="/" className="shrink-0">
+                <PlanApeMascot
+                  mood={isExhausted ? 'exhausted' : mascotMood}
+                  outfit={activeOutfit}
+                  size="xs"
+                />
+              </Link>
+              <div className="min-w-0 leading-tight">
+                <Link
+                  to="/"
+                  className="block text-sm sm:text-base font-extrabold text-text-primary hover:text-accent-primary transition-colors"
+                >
+                  {getTimeGreeting(user.name === 'Friend' ? undefined : user.name)}
+                </Link>
+                <div className="flex flex-wrap items-center gap-1.5 text-xs font-semibold text-text-muted">
+                  <span>Lvl {level}</span>
+                  {isCloudBacked && user.handle ? (
+                    <span>· @{user.handle}</span>
+                  ) : offlineOwnerUuid ? (
+                    <Link to="/login" className="text-amber-600 dark:text-amber-400 hover:underline">
+                      · Sync Paused · Sign in
+                    </Link>
+                  ) : (
+                    <Link to="/login" className="text-accent-primary hover:underline">
+                      · Guest · Sign in
+                    </Link>
+                  )}
+                  {isOffline && (
+                    <span className="inline-flex items-center gap-0.5 text-amber-500">
+                      <WifiOff className="h-3.5 w-3.5" />
+                    </span>
+                  )}
+                </div>
               </div>
             </div>
-          </Link>
 
-          {/* [Streak] [Coins] [Next Unlock Pill] [Sound] [Settings] */}
-          <div className="flex items-center gap-1.5 sm:gap-2">
-            {/* Streak Pill */}
-            <div
-              className="pill-stat font-mono num-tabular text-orange-600 dark:text-orange-400"
-              title="Active Day Streak"
-            >
+            {/* Right Controls: Desktop Stats + Guide + Sound + Settings */}
+            <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
+              <div className="hidden sm:flex items-center gap-1.5">
+                <div
+                  className="pill-stat font-mono num-tabular text-orange-600 dark:text-orange-400"
+                  title="Active Day Streak"
+                >
+                  <span>🔥</span>
+                  <span>{currentStreak}</span>
+                </div>
+
+                <Link
+                  to={progressUnlocked ? '/progress' : '/settings'}
+                  className={cn(
+                    'pill-stat font-mono num-tabular',
+                    isExhausted
+                      ? 'border-rose-400 text-rose-600 dark:text-rose-400'
+                      : 'text-amber-600 dark:text-amber-400',
+                  )}
+                  title={
+                    isExhausted
+                      ? 'Ape is Exhausted (0 HP) — complete 2 tasks or drink a Potion!'
+                      : 'Coins (RPG Survival & Community Fuel)'
+                  }
+                >
+                  <span>🪙</span>
+                  <span>{coins}</span>
+                  {isExhausted && (
+                    <span className="h-2 w-2 rounded-full bg-rose-500 animate-pulse" />
+                  )}
+                </Link>
+
+                {nextUnlock.module && (
+                  <button
+                    type="button"
+                    onClick={() => setRoadmapOpen(true)}
+                    className="inline-flex items-center gap-1.5 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-3 py-1 text-xs font-bold text-emerald-700 dark:text-emerald-300 hover:bg-emerald-500/20 transition-colors"
+                    title="View upcoming unlock progress"
+                  >
+                    <Sparkles className="h-3.5 w-3.5 text-emerald-500" />
+                    <span className="num-tabular">{nextUnlock.label}</span>
+                  </button>
+                )}
+              </div>
+
+              {/* Obvious Non-Obstructive Guide Button */}
+              <button
+                type="button"
+                onClick={() => openGuide(0)}
+                aria-label="Open quick user guide"
+                title="How PlanApe works"
+                className="relative inline-flex items-center gap-1 rounded-xl border border-border bg-bg-card px-2.5 py-2 text-xs font-extrabold text-text-secondary hover:bg-bg-elevated hover:text-text-primary transition-colors"
+              >
+                <HelpCircle className="h-4 w-4 text-accent-primary" />
+                <span>Guide</span>
+                {!hasSeenGuide && (
+                  <span className="absolute -right-1 -top-1 h-2.5 w-2.5 rounded-full bg-accent-primary ring-2 ring-bg-card animate-pulse" />
+                )}
+              </button>
+
+              {/* 1-tap Sound Toggle */}
+              <button
+                type="button"
+                onClick={toggleSound}
+                aria-label={soundEnabled ? 'Mute sound effects' : 'Enable sound effects'}
+                title={soundEnabled ? 'Sound On' : 'Sound Muted'}
+                className="rounded-xl border border-border bg-bg-card p-2 text-text-secondary hover:bg-bg-elevated hover:text-text-primary transition-colors"
+              >
+                {soundEnabled ? (
+                  <Volume2 className="h-4 w-4 text-accent-primary" />
+                ) : (
+                  <VolumeX className="h-4 w-4 text-text-muted" />
+                )}
+              </button>
+
+              {/* Settings Gear */}
+              <Link
+                to="/settings"
+                aria-label="Settings"
+                className={cn(
+                  'rounded-xl border border-border bg-bg-card p-2 transition-colors',
+                  location.pathname === '/settings'
+                    ? 'border-accent-primary text-accent-primary bg-accent-primary/10'
+                    : 'text-text-secondary hover:bg-bg-elevated hover:text-text-primary',
+                )}
+              >
+                <Settings className="h-4 w-4" />
+              </Link>
+            </div>
+          </div>
+
+          {/* Mobile Compact Stat Row (prevents greeting/text crowding on 360px screens) */}
+          <div className="flex sm:hidden items-center gap-1.5 overflow-x-auto pb-0.5">
+            <div className="pill-stat font-mono num-tabular text-orange-600 dark:text-orange-400">
               <span>🔥</span>
-              <span>{currentStreak}</span>
+              <span>{currentStreak}d</span>
             </div>
 
-            {/* Coins Pill */}
             <Link
               to={progressUnlocked ? '/progress' : '/settings'}
               className={cn(
@@ -129,75 +232,22 @@ export function AppShell() {
                   ? 'border-rose-400 text-rose-600 dark:text-rose-400'
                   : 'text-amber-600 dark:text-amber-400',
               )}
-              title={
-                isExhausted
-                  ? 'Ape is Exhausted (0 HP) — complete 2 tasks or drink a Potion!'
-                  : 'Coins (RPG Survival & Community Fuel)'
-              }
             >
               <span>🪙</span>
               <span>{coins}</span>
-              {isExhausted && (
-                <span className="h-2 w-2 rounded-full bg-rose-500 animate-pulse" />
-              )}
+              {isExhausted && <span className="h-2 w-2 rounded-full bg-rose-500 animate-pulse" />}
             </Link>
 
-            {/* Next Unlock Pill */}
             {nextUnlock.module && (
               <button
                 type="button"
                 onClick={() => setRoadmapOpen(true)}
-                className="hidden sm:inline-flex items-center gap-1.5 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-3 py-1 text-xs font-bold text-emerald-700 dark:text-emerald-300 hover:bg-emerald-500/20 transition-colors"
-                title="View upcoming unlock progress"
+                className="ml-auto inline-flex items-center gap-1 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-1 text-xs font-bold text-emerald-700 dark:text-emerald-300"
               >
                 <Sparkles className="h-3.5 w-3.5 text-emerald-500" />
                 <span className="num-tabular">{nextUnlock.label}</span>
               </button>
             )}
-
-            {/* Mobile compact Next Unlock button */}
-            {nextUnlock.module && (
-              <button
-                type="button"
-                onClick={() => setRoadmapOpen(true)}
-                aria-label="Next Unlock Progress"
-                className="inline-flex sm:hidden items-center gap-1 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-1 text-[11px] font-bold text-emerald-700 dark:text-emerald-300"
-              >
-                <Sparkles className="h-3 w-3" />
-                <span className="num-tabular">
-                  {nextUnlock.current}/{nextUnlock.target}
-                </span>
-              </button>
-            )}
-
-            {/* 1-tap Sound Toggle */}
-            <button
-              type="button"
-              onClick={toggleSound}
-              aria-label={soundEnabled ? 'Mute sound effects' : 'Enable sound effects'}
-              title={soundEnabled ? 'Sound On' : 'Sound Muted'}
-              className="rounded-xl border border-border bg-bg-card p-2 text-text-secondary hover:bg-bg-elevated hover:text-text-primary transition-colors"
-            >
-              {soundEnabled ? (
-                <Volume2 className="h-4 w-4 text-accent-primary" />
-              ) : (
-                <VolumeX className="h-4 w-4 text-text-muted" />
-              )}
-            </button>
-
-            {/* Settings Gear */}
-            <Link
-              to="/settings"
-              aria-label="Settings"
-              className={cn(
-                'rounded-xl border border-border bg-bg-card p-2 transition-colors',
-                location.pathname === '/settings'
-                  ? 'border-accent-primary text-accent-primary bg-accent-primary/10'
-                  : 'text-text-secondary hover:bg-bg-elevated hover:text-text-primary',
-              )}
-            >
-              <Settings className="h-4 w-4" />
-            </Link>
           </div>
         </div>
 
