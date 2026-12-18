@@ -12,9 +12,13 @@
 | **Frontend (`codebase/planape.web.app/`)** | React 18, Vite, TypeScript, Tailwind CSS, Zustand, TanStack Query, **Dexie** (IndexedDB), Recharts, Framer Motion, Vite PWA + Firebase Web/FCM (`theplanape`). Local port: `5173`/`5174+`. |
 | **Money Precision** | Stored and calculated strictly in integer paise (`amount_paise`), rendered as `₹` INR by default. |
 
-### 1.1 Dual Frontend Build Architecture
+### 1.1 Dual Frontend Build & Installable PWA Architecture
 1. **Standalone SPA (`npm run build`):** Outputs to `codebase/planape.web.app/dist/` for Firebase Hosting (`planape.web.app`), pointing API requests to `VITE_API_BASE_URL` (aligned to `http://127.0.0.1:8390/api/v1` in `.env.example`), with `vite.config.ts` proxying `/api` -> `http://127.0.0.1:8390` in both `server` and `preview` modes.
 2. **Embedded Laravel SPA (`npm run build:embedded`):** Outputs to `dist-embedded/` and syncs assets + `spa.html` into `codebase/backend/public/` (using relative `/api/v1` base URL, orchestrated via `build.ps1` / `build.sh` / `clean-embedded.mjs`).
+3. **Installable PWA (`vite-plugin-pwa` + Workbox):**
+   - `index.html` captures `beforeinstallprompt` / `appinstalled` before bundle hydration into `window.__planapeInstallPrompt`, paired with `src/lib/pwaInstall.ts` (`registerSW({ immediate: true })` via `virtual:pwa-register`) and `usePwaInstall` (`useSyncExternalStore`) so install prompts are never missed on lazy routes.
+   - `vite.config.ts` enables `devOptions` for local PWA testing, configures explicit manifest `id`, `192x192` + `512x512` `any` icons, dedicated `icon-maskable-512.png` (`maskable`), and `favicon.svg`, and sets `workbox.navigateFallbackDenylist` for `/api/`, `/horizon`, `/__/` (Firebase redirect auth), and `/firebase-messaging-sw.js`.
+   - Client-side referral & sharing (`src/lib/share.ts`) parses `?ref=<handle>` into `localStorage` (`planape-referred-by-v1`) and surfaces a 1-tap follow prompt inside `CommunityTab` without adding cleartext PII to the server.
 
 ---
 

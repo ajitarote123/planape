@@ -7,12 +7,29 @@
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+    <meta name="apple-mobile-web-app-title" content="PlanApe" />
+    <meta name="author" content="Mandal Softwares in association with Etora Web Studio" />
     <meta
       name="description"
       content="PlanApe — Start in 5 seconds with one simple list. Unlock habits, RPG boss battles, ₹ cashbook & community support."
     />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="PlanApe" />
+    <meta property="og:title" content="PlanApe — Plan Smart. Live Free." />
+    <meta
+      property="og:description"
+      content="Start in 5 seconds with one simple list. Unlock habits, RPG boss battles, ₹ cashbook & community support — offline-first & end-to-end encrypted."
+    />
+    <meta property="og:image" content="/icons/icon-512.png" />
+    <meta name="twitter:card" content="summary" />
+    <meta name="twitter:title" content="PlanApe — Plan Smart. Live Free." />
+    <meta
+      name="twitter:description"
+      content="Offline-first encrypted tasks, daily habits, RPG boss battles & ₹ cashbook."
+    />
+    <meta name="twitter:image" content="/icons/icon-512.png" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
-    <link rel="apple-touch-icon" href="/icons/icon-192.png" />
+    <link rel="apple-touch-icon" sizes="192x192" href="/icons/icon-192.png" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
@@ -22,6 +39,16 @@
     <title>PlanApe — Plan Smart. Live Free.</title>
     <script>
       (function () {
+        try {
+          window.__planapeInstallPrompt = null;
+          window.addEventListener('beforeinstallprompt', function (e) {
+            e.preventDefault();
+            window.__planapeInstallPrompt = e;
+          });
+          window.addEventListener('appinstalled', function () {
+            window.__planapeInstallPrompt = null;
+          });
+        } catch (e) {}
         try {
           var raw = localStorage.getItem('planape-theme');
           if (!raw) return;

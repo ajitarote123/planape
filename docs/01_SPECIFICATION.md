@@ -85,4 +85,6 @@ As stages unlock, bottom navigation (mobile) / side rail (desktop) scales smooth
 
 - **Privacy Blur Toggle:** Masks all `₹` amounts across `Money` cards and summaries with one tap for commuters and shared spaces.
 - **Offline-First Resilience:** Core check-offs, habit taps, expense logs, and local micro-celebrations work completely offline; encrypted changes queue automatically in Dexie and reconcile on reconnect via `POST /api/v1/sync/batch`.
+- **Installable PWA Experience:** Early `beforeinstallprompt` capture + Workbox offline precaching (`autoUpdate`), header `Install` / `Update` pills, dismissible `PwaInstallBanner`, iOS Safari Add-to-Home-Screen guide, and always-visible readiness status in `Settings -> Controls`.
+- **Share, Referral & Credits:** Client-side `?ref=@handle` referral links, Web Share / WhatsApp / Telegram / X / clipboard invite options (`Settings`, `Profile`, `Community`, Co-Op Boss, and Milestone celebrations), and global footer/Settings credits to **Mandal Softwares** (`https://mandalsoft.in`) in association with **Etora Web Studio** (`https://etora.site`) for frontend design and development.
 - **Safe Public Sharing:** Public `/@handle` profiles are strictly **opt-in** (`is_public_profile`), exposing only progression stats, `Rep+`, badges, Boss trophies, and mascot outfits—never task titles, habit names, or money entries.

@@ -17,6 +17,7 @@ import {
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { Link } from 'react-router-dom';
+import { PwaInstallBanner } from '@/components/common/PwaInstallBanner';
 import { ConfettiCanvas } from '@/components/celebrations/ConfettiCanvas';
 import { PlanApeMascot } from '@/components/mascot/PlanApeMascot';
 import { BackupNudgeBanner } from '@/components/today/BackupNudgeBanner';
@@ -546,6 +547,7 @@ export function TodayPage() {
 
       {/* Show at most ONE nudge banner at a time on mobile */}
       {backupNudgeVisible ? <BackupNudgeBanner /> : <FcmOptInBanner />}
+      {!backupNudgeVisible && <PwaInstallBanner />}
 
       {/* 1-Tap Quick Add + Date / Time Slot Picker + Smart Intent */}
       <QuickAddTaskBar

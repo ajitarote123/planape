@@ -29,6 +29,7 @@ import {
   signInWithGoogle,
 } from '@/lib/firebase';
 import { copyTextToClipboard } from '@/lib/format';
+import { getStoredReferrer } from '@/lib/share';
 import {
   inspectLocalGuestActivity,
   linkOrSignInWithFirebaseToken,
@@ -72,6 +73,7 @@ export function LoginPage() {
   const emailTrimmed = email.trim();
   const showNonAppleHint = emailTrimmed.includes('@') && !isAppleEmail(emailTrimmed);
   const inAppBrowser = isInAppBrowser();
+  const storedReferrer = getStoredReferrer();
 
   useEffect(() => {
     void inspectLocalGuestActivity().then(setGuestInfo);
@@ -252,6 +254,11 @@ export function LoginPage() {
           <p className="text-sm text-text-secondary leading-relaxed">
             End-to-end encrypted across devices. Zero passwords needed for Google or .planape backups.
           </p>
+          {storedReferrer && (
+            <p className="inline-flex items-center gap-1.5 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-3 py-1 text-xs font-extrabold text-emerald-700 dark:text-emerald-300">
+              <span>Invited by @{storedReferrer}</span>
+            </p>
+          )}
         </div>
 
         {inAppBrowser && (

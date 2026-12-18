@@ -1,7 +1,7 @@
 # PlanApe V2 — Status Tracker
 
 > **Last Updated:** 2026-12-18  
-> **Active Milestone:** Mobile-First Onboarding/Auth, Account-Switch Isolation, User Guide, Archive & Task Time Slots Verified — Ready to Deploy  
+> **Active Milestone:** Share/Refer, Studio Credits, Installable PWA Hardening & Mobile-First V2 Polish Verified — Ready to Deploy  
 > **Session Entry Rule:** Always read this tracker first (and [`docs/11_DEV_PLAN.md`](./11_DEV_PLAN.md) when planning work).
 
 ---
@@ -18,6 +18,8 @@
 | **Phase 5** | `Money` Pillar (Tier 1 -> Tier 2 Cashbook) | `Done` | E2EE `₹` paise expense log + monthly limit + Privacy Blur -> Full Cashbook with Indian categories, `UPI/Cash/Card/Bank` tags, 80% budget alerts, Savings Jars, recurring bills, UTF-8 BOM CSV export. |
 | **Phase 6** | Social Economy (`/@handle`, Borrow/Lend/Donate) & Insights | `Done` | `0%` Borrow/Lend (`5`–`100` coins, 25% auto-repay + 1-tap Repay Early), capped `Rep+` Donations, Following Inspiration Feed, opt-in `/u/:handle` & `/@:handle`, Stage 6 Recharts `Full Insights`. |
 | **Phase 7** | Hardening, Audit Repairs, Live QA & Deploy Prep | `Verified (Dev) / Pending Deploy` | Full-stack audit + live QA fixes landed; `php artisan test` (**19 passed, 324 assertions**), FE lint/typecheck/build/embedded, and live FE <-> BE Chrome CDP E2E (`58` API calls, `0` errors across Flows 1–10) all passed; Google Link `avatar` column widened to `TEXT` + Firebase claim bounds hardened. |
+| **Phase 8** | Mobile-First UX, Auth Isolation, User Guide & Time Slots | `Done` | Mobile contrast & `>=16px` inputs, isolated account switching, `signInWithRedirect`, 5-step `UserGuideSheet`, full edits + `ArchivePanel` Undo, E2EE task `start_time`/`end_time` slots, and 4-tab `SettingsPage`. |
+| **Phase 9** | Share/Refer, Studio Credits & Installable PWA Hardening | `Done` | `?ref=@handle` referral capture & multi-channel share UI, Mandal Softwares + Etora Web Studio credits, early `beforeinstallprompt` + `virtual:pwa-register`, `icon-maskable-512.png`, `devOptions`, header/banner/Settings install UX. |
 
 ---
 
@@ -27,8 +29,8 @@
 |---|---|---|
 | **V2 Documentation** | [`00_INDEX.md`](./00_INDEX.md), [`01_SPECIFICATION.md`](./01_SPECIFICATION.md), [`02_PROGRESSION_GAMIFICATION.md`](./02_PROGRESSION_GAMIFICATION.md), [`03_TECH_E2EE_SOCIAL.md`](./03_TECH_E2EE_SOCIAL.md), [`11_DEV_PLAN.md`](./11_DEV_PLAN.md), [`12_STATUS_TRACKER.md`](./12_STATUS_TRACKER.md) | `Done` |
 | **Laravel 12 Backend** | Config, `6` V2 migrations (`9` total), `23` models, `9` services, `6` controllers (`30` `/api/v1/*` routes), `3` scheduled commands + `SendFcmNotificationJob`, seeders, `5` test suites (`19` tests) | `Done` |
-| **Frontend Core** | Playful Tactile Minimalism CSS + 4 earned skins (`color-scheme`, `16px` mobile inputs), Web Crypto E2EE + `.planape` backup (`navigator.share` fallback), Dexie + coalesced sync + restore helpers, Zustand stores (isolated account switching + `guideStore`), Celebration Engine, `AppShell` | `Done` |
-| **Frontend Pages** | `TodayPage` (dates/time slots, per-date `%`, Quick Tour), `HabitsPage` (emoji edit, archive, undo), `MoneyPage` (`MoneyEditSheet`, budget/jar edit, undo), `ProgressPage` (incl. 7-day completion %), `PublicProfilePage`, `SettingsPage` (4-tab layout + `ArchivePanel` + `SignOutSheet` + `ShareReferCard` + `CreditsCard`), `LoginPage` (`signInWithRedirect`, `EncryptedVaultUnlockModal`), `UserGuideSheet`, `PrivacyPage`, `TermsPage`, `App.tsx` | `Done` |
+| **Frontend Core** | Playful Tactile Minimalism CSS + 4 earned skins (`color-scheme`, `16px` mobile inputs), Web Crypto E2EE + `.planape` backup (`navigator.share` fallback), Dexie + coalesced sync + restore helpers, Zustand stores (isolated account switching + `guideStore`), Celebration Engine, `pwaInstall` (`registerSW` + early prompt capture), `share.ts`, `AppShell` (`CreditsFooter` + `Install`/`Update` pills) | `Done` |
+| **Frontend Pages** | `TodayPage` (dates/time slots, per-date `%`, Quick Tour, `PwaInstallBanner`), `HabitsPage` (emoji edit, archive, undo), `MoneyPage` (`MoneyEditSheet`, budget/jar edit, undo), `ProgressPage` (incl. 7-day completion %), `PublicProfilePage`, `SettingsPage` (4-tab layout + `ArchivePanel` + `SignOutSheet` + `ShareReferCard` + `CreditsCard` + PWA card), `LoginPage` (`signInWithRedirect`, `EncryptedVaultUnlockModal`, referrer pill), `UserGuideSheet`, `PrivacyPage`, `TermsPage`, `App.tsx` | `Done` |
 | **Full-Stack Audit & Live QA** | Deep FE + BE line-by-line audit, SQLite V2 DB repair, live FE <-> BE Chrome CDP E2E (catching & verifying 3 live bugs), and post-fix verification across all 10 user flows | `Done` |
 
 ---
@@ -54,8 +56,8 @@
 | **Backend Syntax, Routes, Schedule & DB** | `php -l` (`app,bootstrap,config,database,routes,tests`), `php artisan route:list --path=api/v1`, `php artisan schedule:list`, `php artisan migrate:status` | `Passed` (`PHP_SYNTAX_OK=89 FAIL=0`, `30` API v1 routes, `3` scheduled commands, all `9` migrations `[1]`/`[2]` Ran on `database/database.sqlite`) |
 | **Frontend Lint** | `cd codebase/planape.web.app; npm run lint` | `Passed` (`eslint .`, exit `0`) |
 | **Frontend Typecheck** | `cd codebase/planape.web.app; npx tsc -p tsconfig.app.json --noEmit` | `Passed` (exit `0`) |
-| **Frontend Standalone Build** | `cd codebase/planape.web.app; npm run build` | `Passed` (`tsc -b && vite build`, exit `0`, `2859` modules -> `dist/` + `dist/sw.js`) |
-| **Frontend Embedded Build** | `cd codebase/planape.web.app; npm run build:embedded` | `Passed` (exit `0`, `2859` modules -> `dist-embedded/` -> synced to `codebase/backend/public/spa.html`) |
+| **Frontend Standalone Build** | `cd codebase/planape.web.app; npm run build` | `Passed` (`tsc -b && vite build`, exit `0`, `2873` modules -> `dist/` + `dist/sw.js`, `44` precache entries) |
+| **Frontend Embedded Build** | `cd codebase/planape.web.app; npm run build:embedded` | `Passed` (exit `0`, `2873` modules -> `dist-embedded/` -> synced to `codebase/backend/public/spa.html`) |
 | **ECDSA P1363 -> DER Crypto Check** | Node `crypto.verify` over `60` random P-256 signatures (incl. high-R, high-S, leading-zero) | `Passed` (`ECDSA_DER_VERIFIED`, exit `0`) |
 | **Live FE <-> Live BE Chrome CDP E2E** | Live `vite preview` (`127.0.0.1:4174`) <-> live Laravel API backed by `database.sqlite` | `Passed` (`ALL_LIVE_FE_BE_E2E_PASSED=true`: `TOTAL_API_CALLS=58`, `CONSOLE_ERRORS_COUNT=0`, `PAGE_EXCEPTIONS_COUNT=0`, `FAILED_API_COUNT=0` across Flows 1–10; see below) |
 
@@ -101,6 +103,12 @@
 ---
 
 ## 6. Changelog
+
+- **2026-12-18 (Installable PWA Fixes, Social Meta & UX Polish):**
+  - **Root-Cause PWA Installability Fixes:** Moved `beforeinstallprompt` / `appinstalled` listeners out of lazy-loaded `SettingsPage` into early `<head>` capture in [`index.html`](../codebase/planape.web.app/index.html) (`window.__planapeInstallPrompt`) and global singleton [`pwaInstall.ts`](../codebase/planape.web.app/src/lib/pwaInstall.ts) initialized in [`main.tsx`](../codebase/planape.web.app/src/main.tsx) via `registerSW({ immediate: true })` (`virtual:pwa-register`, typed in [`vite-env.d.ts`](../codebase/planape.web.app/src/vite-env.d.ts)), wired through [`usePwaInstall.ts`](../codebase/planape.web.app/src/hooks/usePwaInstall.ts) (`useSyncExternalStore`).
+  - **Manifest, Maskable Icon & Workbox Hardening:** Generated dedicated [`icon-maskable-512.png`](../codebase/planape.web.app/public/icons/icon-maskable-512.png) with safe-zone padding; updated [`vite.config.ts`](../codebase/planape.web.app/vite.config.ts) with `devOptions: { enabled: true }`, manifest `id`, `categories`, aligned `theme_color: '#10B981'`, separated `any`/`maskable` icons, and `navigateFallbackDenylist` entries for `/__/` (Firebase redirect auth) and `/firebase-messaging-sw.js`.
+  - **Discoverable Install UI & Smaller Improvements:** Added dismissible [`PwaInstallBanner.tsx`](../codebase/planape.web.app/src/components/common/PwaInstallBanner.tsx) on [`TodayPage.tsx`](../codebase/planape.web.app/src/pages/TodayPage.tsx), header `Install` & `Update` pills in [`AppShell.tsx`](../codebase/planape.web.app/src/components/layout/AppShell.tsx), always-visible PWA install/readiness card in [`SettingsPage.tsx`](../codebase/planape.web.app/src/pages/SettingsPage.tsx), Open Graph/Twitter preview tags in [`index.html`](../codebase/planape.web.app/index.html), and `Invited by @handle` pill in [`LoginPage.tsx`](../codebase/planape.web.app/src/pages/LoginPage.tsx).
+  - **Docs Sync & Verification:** Brought [`01_SPECIFICATION.md`](./01_SPECIFICATION.md), [`03_TECH_E2EE_SOCIAL.md`](./03_TECH_E2EE_SOCIAL.md), [`11_DEV_PLAN.md`](./11_DEV_PLAN.md), and [`12_STATUS_TRACKER.md`](./12_STATUS_TRACKER.md) up to date. Verified `npm run lint` (0 errors), `tsc -p tsconfig.app.json --noEmit` (exit 0), `npm run build` (`2873` modules, `44` precache entries), and `npm run build:embedded` (`2873` modules -> `codebase/backend/public`).
 
 - **2026-12-18 (Share / Refer Options & Studio Credits):**
   - Added [`share.ts`](../codebase/planape.web.app/src/lib/share.ts) (`buildReferralUrl` with `?ref=@handle`, `buildReferralInviteText`, `shareOrCopyText` via Web Share API + clipboard fallback, WhatsApp/Telegram/X share URL builders, `captureReferralFromUrl()`, and `CREDIT_PARTNERS` metadata).

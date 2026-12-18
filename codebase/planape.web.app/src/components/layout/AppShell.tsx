@@ -1,10 +1,12 @@
 import { useState } from 'react';
 import {
   CheckCircle2,
+  Download,
   Flame,
   HelpCircle,
   IndianRupee,
   Lock,
+  RefreshCw,
   Settings,
   Sparkles,
   Trophy,
@@ -13,8 +15,10 @@ import {
   WifiOff,
   X,
 } from 'lucide-react';
+import toast from 'react-hot-toast';
 import { Link, NavLink, Outlet, useLocation } from 'react-router-dom';
 import { MODULE_STAGES } from '@/constants/modules';
+import { usePwaInstall } from '@/hooks/usePwaInstall';
 import { cn } from '@/lib/cn';
 import { getTimeGreeting } from '@/lib/format';
 import { useAuthStore } from '@/store/authStore';
@@ -55,6 +59,7 @@ export function AppShell() {
   const [roadmapOpen, setRoadmapOpen] = useState(false);
   const [shareOpen, setShareOpen] = useState(false);
   const location = useLocation();
+  const { canInstall, needRefresh, promptInstall, applyUpdate } = usePwaInstall();
 
   const nextUnlock = getNextUnlockProgress(level);
 
@@ -173,6 +178,37 @@ export function AppShell() {
                   </button>
                 )}
               </div>
+
+              {/* Install App / Update Pill when ready */}
+              {needRefresh && (
+                <button
+                  type="button"
+                  onClick={() => void applyUpdate()}
+                  aria-label="Update PlanApe app"
+                  title="New version available — tap to update"
+                  className="inline-flex items-center gap-1 rounded-xl border border-amber-500/40 bg-amber-500/15 px-2.5 py-2 text-xs font-extrabold text-amber-700 dark:text-amber-300 hover:bg-amber-500/25 transition-colors"
+                >
+                  <RefreshCw className="h-3.5 w-3.5" />
+                  <span className="hidden sm:inline">Update</span>
+                </button>
+              )}
+
+              {canInstall && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    void promptInstall().then((accepted) => {
+                      if (accepted) toast.success('PlanApe installed!');
+                    });
+                  }}
+                  aria-label="Install PlanApe app"
+                  title="Install PlanApe as an offline app"
+                  className="inline-flex items-center gap-1 rounded-xl border border-accent-primary/40 bg-accent-primary/15 px-2.5 py-2 text-xs font-extrabold text-accent-primary hover:bg-accent-primary/25 transition-colors"
+                >
+                  <Download className="h-3.5 w-3.5" />
+                  <span className="hidden sm:inline">Install</span>
+                </button>
+              )}
 
               {/* Obvious Non-Obstructive Guide Button */}
               <button

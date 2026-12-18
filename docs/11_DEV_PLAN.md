@@ -56,3 +56,8 @@
 - [x] Non-obstructive 5-step visual User Guide (`guideStore` + `UserGuideSheet` + header `? Guide` pill + Day-1 Quick Tour strip)
 - [x] Full editability (`MoneyEditSheet`, all-task editing in `TaskRow`, habit emoji/archive, budget & jar edits) + `ArchivePanel` with 5-second Undo toasts and 1-tap restore
 - [x] E2EE task dates & time slots (`start_time` / `end_time`), past/future date picker in `ScheduleWeekStrip`, per-date completed task history & `%` progress bar, and 4-tab `SettingsPage` layout
+
+## Phase 9 — Share/Refer, Studio Credits & Installable PWA Hardening (`2026-12-18`)
+- [x] Share / Refer engine (`src/lib/share.ts`): `?ref=@handle` URL builder & capture, Web Share API + clipboard fallback, WhatsApp/Telegram/X share links, `ShareReferCard`, `ShareReferSheet`, and integrations across `SettingsPage`, `ProfileTab`, `CommunityTab`, `QuestsBossTab`, `CelebrationOverlay`, and `LoginPage`
+- [x] Studio Credits (`src/components/common/CreditsFooter.tsx`): global `CreditsFooter` in `AppShell` and `CreditsCard` in `SettingsPage` crediting **Mandal Softwares** (`https://mandalsoft.in`) in association with **Etora Web Studio** (`https://etora.site`) for frontend design and development
+- [x] Installable PWA & discoverability fixes: inline `beforeinstallprompt` capture in `index.html` + `src/lib/pwaInstall.ts` (`registerSW` via `virtual:pwa-register`, `useSyncExternalStore`), `vite.config.ts` `devOptions`, dedicated `public/icons/icon-maskable-512.png`, `navigateFallbackDenylist` for `/__/` & `/firebase-messaging-sw.js`, Open Graph / Twitter metadata in `index.html`, header `Install`/`Update` pills in `AppShell`, `PwaInstallBanner` on `TodayPage`, and always-visible PWA status/install card in `SettingsPage`

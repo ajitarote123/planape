@@ -129,7 +129,8 @@ export function SettingsPage() {
   const setFcmRegistered = useNotificationStore((s) => s.setFcmRegistered);
 
   const { isSyncing, pendingCount, syncNow } = useSyncStatus();
-  const { canInstall, isIosSafari, promptInstall } = usePwaInstall();
+  const { canInstall, isInstalled, isIosSafari, isInApp, swRegistered, needRefresh, promptInstall, applyUpdate } =
+    usePwaInstall();
   const { onUnlock, onCoinEarn, onError } = useSoundEffects();
 
   const [recoveryCode, setRecoveryCode] = useState<string>(
@@ -1098,30 +1099,82 @@ export function SettingsPage() {
             </div>
           </section>
 
-          {(canInstall || isIosSafari) && (
-            <section className="card-tactile p-4 flex flex-wrap items-center justify-between gap-3">
-              <div className="flex items-center gap-3">
-                <Smartphone className="h-5 w-5 text-accent-primary" />
+          <section className="card-tactile p-4 sm:p-5 space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="flex items-start gap-3">
+                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-accent-primary/15 text-accent-primary">
+                  <Smartphone className="h-5 w-5" />
+                </div>
                 <div>
-                  <p className="text-sm font-extrabold text-text-primary">Install PlanApe App</p>
-                  <p className="text-sm text-text-secondary">
-                    {isIosSafari
-                      ? 'In Safari tap Share → Add to Home Screen for instant offline access.'
-                      : 'Install as a fast offline PWA on your home screen.'}
+                  <div className="flex flex-wrap items-center gap-2">
+                    <p className="text-sm font-extrabold text-text-primary">Install PlanApe App (PWA)</p>
+                    {isInstalled ? (
+                      <span className="rounded-full bg-emerald-500/15 px-2 py-0.5 text-[11px] font-extrabold text-emerald-700 dark:text-emerald-300">
+                        Installed ✓
+                      </span>
+                    ) : swRegistered ? (
+                      <span className="rounded-full bg-bg-secondary px-2 py-0.5 text-[11px] font-bold text-text-muted">
+                        Offline Ready
+                      </span>
+                    ) : null}
+                  </div>
+                  <p className="text-sm text-text-secondary mt-0.5">
+                    {isInstalled
+                      ? 'PlanApe is running as an installed app with offline support.'
+                      : canInstall
+                        ? 'Install as a fast offline app on your home screen or desktop.'
+                        : isIosSafari
+                          ? 'In Safari tap Share ⬆️ → “Add to Home Screen” for instant offline access.'
+                          : isInApp
+                            ? 'In-app browsers block PWA installation. Open PlanApe in Chrome, Edge, or Safari.'
+                            : 'Use your browser’s address-bar Install icon or menu (⋮ / ⋯) → “Install PlanApe” / “Add to Home Screen”.'}
                   </p>
                 </div>
               </div>
-              {canInstall && (
-                <button
-                  type="button"
-                  onClick={() => void promptInstall()}
-                  className="btn-tactile-primary px-4 py-2 text-sm"
-                >
-                  Install App
-                </button>
-              )}
-            </section>
-          )}
+
+              <div className="flex flex-wrap items-center gap-2">
+                {needRefresh && (
+                  <button
+                    type="button"
+                    onClick={() => void applyUpdate()}
+                    className="btn-tactile-secondary px-3.5 py-2 text-xs"
+                  >
+                    <RefreshCw className="h-3.5 w-3.5" />
+                    <span>Update App</span>
+                  </button>
+                )}
+
+                {canInstall && !isInstalled && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      void promptInstall().then((accepted) => {
+                        if (accepted) toast.success('PlanApe installed!');
+                      });
+                    }}
+                    className="btn-tactile-primary px-4 py-2 text-sm"
+                  >
+                    <span>Install App</span>
+                  </button>
+                )}
+
+                {isInApp && !isInstalled && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      void copyTextToClipboard(window.location.href).then((ok) =>
+                        ok ? toast.success('Link copied! Open in Chrome or Safari.') : null,
+                      );
+                    }}
+                    className="btn-tactile-secondary px-3.5 py-2 text-xs"
+                  >
+                    <Copy className="h-3.5 w-3.5" />
+                    <span>Copy Link</span>
+                  </button>
+                )}
+              </div>
+            </div>
+          </section>
         </div>
       )}
 
