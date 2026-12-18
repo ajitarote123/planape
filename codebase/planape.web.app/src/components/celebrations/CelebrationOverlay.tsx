@@ -1,10 +1,13 @@
 import { useEffect } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
-import { ArrowRight, Sparkles, Trophy, X } from 'lucide-react';
+import { ArrowRight, Share2, Sparkles, Trophy, X } from 'lucide-react';
+import toast from 'react-hot-toast';
 import { useNavigate } from 'react-router-dom';
 import { MODULE_MAP } from '@/constants/modules';
 import { APE_OUTFITS, EARNED_SKINS } from '@/constants/rpg';
 import { useSoundEffects } from '@/hooks/useSoundEffects';
+import { buildReferralUrl, shareOrCopyText } from '@/lib/share';
+import { useAuthStore } from '@/store/authStore';
 import { useRpgStore } from '@/store/rpgStore';
 import { useThemeStore } from '@/store/themeStore';
 import { PlanApeMascot } from '@/components/mascot/PlanApeMascot';
@@ -14,6 +17,8 @@ export function CelebrationOverlay() {
   const current = useRpgStore((s) => s.celebrationQueue[0]);
   const shiftCelebration = useRpgStore((s) => s.shiftCelebration);
   const activeOutfit = useThemeStore((s) => s.activeOutfit);
+  const user = useAuthStore((s) => s.user);
+  const isCloudBacked = useAuthStore((s) => s.isCloudBacked);
   const { onUnlock, onLevelUp, onChestOpen } = useSoundEffects();
   const navigate = useNavigate();
 
@@ -50,6 +55,19 @@ export function CelebrationOverlay() {
       navigate(moduleDef.route);
     }
     shiftCelebration();
+  };
+
+  const handleShareMilestone = async () => {
+    if (!current) return;
+    const url = buildReferralUrl(user.handle, isCloudBacked);
+    const res = await shareOrCopyText({
+      title: `PlanApe Milestone: ${current.title}`,
+      text: `🦍 ${current.title} in PlanApe! ${current.subtitle}`,
+      url,
+    });
+    if (res === 'copied') {
+      toast.success('Milestone & invite link copied!');
+    }
   };
 
   return (
@@ -159,10 +177,19 @@ export function CelebrationOverlay() {
                   className={
                     moduleDef && moduleDef.route !== '/'
                       ? 'btn-tactile-secondary flex-1'
-                      : 'btn-tactile-primary w-full'
+                      : 'btn-tactile-primary flex-1'
                   }
                 >
                   Awesome! Keep Going
+                </button>
+                <button
+                  type="button"
+                  onClick={() => void handleShareMilestone()}
+                  className="btn-tactile-secondary px-4"
+                  aria-label="Share milestone"
+                >
+                  <Share2 className="h-4 w-4 text-accent-primary" />
+                  <span>Share</span>
                 </button>
               </div>
             </motion.div>

@@ -24,6 +24,8 @@ import { useRpgStore } from '@/store/rpgStore';
 import { useThemeStore } from '@/store/themeStore';
 import { CelebrationOverlay } from '@/components/celebrations/CelebrationOverlay';
 import { FlyingParticles } from '@/components/celebrations/FlyingParticles';
+import { CreditsFooter } from '@/components/common/CreditsFooter';
+import { ShareReferSheet } from '@/components/common/ShareReferSheet';
 import { PlanApeMascot } from '@/components/mascot/PlanApeMascot';
 
 interface NavPillar {
@@ -51,6 +53,7 @@ export function AppShell() {
   const toggleSound = useThemeStore((s) => s.toggleSound);
 
   const [roadmapOpen, setRoadmapOpen] = useState(false);
+  const [shareOpen, setShareOpen] = useState(false);
   const location = useLocation();
 
   const nextUnlock = getNextUnlockProgress(level);
@@ -290,7 +293,10 @@ export function AppShell() {
         )}
       >
         <Outlet />
+        <CreditsFooter onOpenShare={() => setShareOpen(true)} />
       </main>
+
+      <ShareReferSheet open={shareOpen} onClose={() => setShareOpen(false)} />
 
       {/* Mobile Dynamic Bottom Nav Bar (hidden on pure Day 1, max 4 pillars as unlocked) */}
       {showNavBar && (

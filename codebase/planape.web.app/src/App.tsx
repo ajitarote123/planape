@@ -8,6 +8,7 @@ import { UserGuideSheet } from '@/components/guide/UserGuideSheet';
 import { AppShell } from '@/components/layout/AppShell';
 import { useAutoSync } from '@/hooks/useSync';
 import { consumeGoogleRedirectResult } from '@/lib/firebase';
+import { captureReferralFromUrl } from '@/lib/share';
 import { linkOrSignInWithFirebaseToken } from '@/lib/sync';
 import { useThemeStore } from '@/store/themeStore';
 
@@ -76,6 +77,13 @@ export function App() {
   useEffect(() => {
     applyThemeToDom();
   }, [applyThemeToDom]);
+
+  useEffect(() => {
+    const refHandle = captureReferralFromUrl();
+    if (refHandle) {
+      toast.success(`Invited by @${refHandle} — welcome to PlanApe!`);
+    }
+  }, []);
 
   useEffect(() => {
     void consumeGoogleRedirectResult()

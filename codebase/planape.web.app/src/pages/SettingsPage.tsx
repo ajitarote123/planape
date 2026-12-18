@@ -33,6 +33,9 @@ import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { EncryptedVaultUnlockModal } from '@/components/auth/EncryptedVaultUnlockModal';
 import { SignOutSheet } from '@/components/auth/SignOutSheet';
 import { ArchivePanel } from '@/components/common/ArchivePanel';
+import { CreditsCard } from '@/components/common/CreditsFooter';
+import { ShareReferCard } from '@/components/common/ShareReferCard';
+import { ShareReferSheet } from '@/components/common/ShareReferSheet';
 import { PlanApeMascot } from '@/components/mascot/PlanApeMascot';
 import { CURRENCY_OPTIONS } from '@/constants/categories';
 import { MODULE_MAP, POWER_MODE_NOTICE, POWER_MODE_OPTIONS } from '@/constants/modules';
@@ -136,6 +139,7 @@ export function SettingsPage() {
   const [busyKey, setBusyKey] = useState<string | null>(null);
   const [deleteConfirmStep, setDeleteConfirmStep] = useState(false);
   const [signOutMode, setSignOutMode] = useState<'signout' | 'switch' | null>(null);
+  const [shareOpen, setShareOpen] = useState(false);
   const [vaultUnlock, setVaultUnlock] = useState<{
     open: boolean;
     skippedCount: number;
@@ -500,14 +504,25 @@ export function SettingsPage() {
           </p>
         </div>
 
-        <button
-          type="button"
-          onClick={() => openGuide(0)}
-          className="btn-tactile-secondary px-3.5 py-2 text-xs"
-        >
-          <Compass className="h-4 w-4 text-accent-primary" />
-          <span>Open User Guide</span>
-        </button>
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setShareOpen(true)}
+            className="btn-tactile-primary px-3.5 py-2 text-xs"
+          >
+            <Share2 className="h-4 w-4" />
+            <span>Share / Refer</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => openGuide(0)}
+            className="btn-tactile-secondary px-3.5 py-2 text-xs"
+          >
+            <Compass className="h-4 w-4 text-accent-primary" />
+            <span>Open User Guide</span>
+          </button>
+        </div>
       </div>
 
       {/* Mobile-First 4-Tab Bar (Zero Endless Scrolling) */}
@@ -542,6 +557,7 @@ export function SettingsPage() {
 
       {/* TAB 1: ACCOUNT & SYNC */}
       {activeTab === 'account' && (
+        <div className="space-y-4">
         <section className="card-tactile p-4 sm:p-5 space-y-4">
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div className="flex items-start gap-3">
@@ -699,6 +715,9 @@ export function SettingsPage() {
             </div>
           </div>
         </section>
+
+        <ShareReferCard />
+        </div>
       )}
 
       {/* TAB 2: APPEARANCE & SENSORY */}
@@ -1173,6 +1192,8 @@ export function SettingsPage() {
               )}
             </div>
           </section>
+
+          <CreditsCard onOpenShare={() => setShareOpen(true)} />
         </div>
       )}
 
@@ -1203,6 +1224,8 @@ export function SettingsPage() {
         onClose={() => setVaultUnlock({ open: false, skippedCount: 0, handle: '' })}
         onUnlocked={() => setVaultUnlock({ open: false, skippedCount: 0, handle: '' })}
       />
+
+      <ShareReferSheet open={shareOpen} onClose={() => setShareOpen(false)} />
     </div>
   );
 }

@@ -1,6 +1,6 @@
 # PlanApe V2 — Status Tracker
 
-> **Last Updated:** 2026-12-16  
+> **Last Updated:** 2026-12-18  
 > **Active Milestone:** Mobile-First Onboarding/Auth, Account-Switch Isolation, User Guide, Archive & Task Time Slots Verified — Ready to Deploy  
 > **Session Entry Rule:** Always read this tracker first (and [`docs/11_DEV_PLAN.md`](./11_DEV_PLAN.md) when planning work).
 
@@ -28,7 +28,7 @@
 | **V2 Documentation** | [`00_INDEX.md`](./00_INDEX.md), [`01_SPECIFICATION.md`](./01_SPECIFICATION.md), [`02_PROGRESSION_GAMIFICATION.md`](./02_PROGRESSION_GAMIFICATION.md), [`03_TECH_E2EE_SOCIAL.md`](./03_TECH_E2EE_SOCIAL.md), [`11_DEV_PLAN.md`](./11_DEV_PLAN.md), [`12_STATUS_TRACKER.md`](./12_STATUS_TRACKER.md) | `Done` |
 | **Laravel 12 Backend** | Config, `6` V2 migrations (`9` total), `23` models, `9` services, `6` controllers (`30` `/api/v1/*` routes), `3` scheduled commands + `SendFcmNotificationJob`, seeders, `5` test suites (`19` tests) | `Done` |
 | **Frontend Core** | Playful Tactile Minimalism CSS + 4 earned skins (`color-scheme`, `16px` mobile inputs), Web Crypto E2EE + `.planape` backup (`navigator.share` fallback), Dexie + coalesced sync + restore helpers, Zustand stores (isolated account switching + `guideStore`), Celebration Engine, `AppShell` | `Done` |
-| **Frontend Pages** | `TodayPage` (dates/time slots, per-date `%`, Quick Tour), `HabitsPage` (emoji edit, archive, undo), `MoneyPage` (`MoneyEditSheet`, budget/jar edit, undo), `ProgressPage` (incl. 7-day completion %), `PublicProfilePage`, `SettingsPage` (4-tab layout + `ArchivePanel` + `SignOutSheet`), `LoginPage` (`signInWithRedirect`, `EncryptedVaultUnlockModal`), `UserGuideSheet`, `PrivacyPage`, `TermsPage`, `App.tsx` | `Done` |
+| **Frontend Pages** | `TodayPage` (dates/time slots, per-date `%`, Quick Tour), `HabitsPage` (emoji edit, archive, undo), `MoneyPage` (`MoneyEditSheet`, budget/jar edit, undo), `ProgressPage` (incl. 7-day completion %), `PublicProfilePage`, `SettingsPage` (4-tab layout + `ArchivePanel` + `SignOutSheet` + `ShareReferCard` + `CreditsCard`), `LoginPage` (`signInWithRedirect`, `EncryptedVaultUnlockModal`), `UserGuideSheet`, `PrivacyPage`, `TermsPage`, `App.tsx` | `Done` |
 | **Full-Stack Audit & Live QA** | Deep FE + BE line-by-line audit, SQLite V2 DB repair, live FE <-> BE Chrome CDP E2E (catching & verifying 3 live bugs), and post-fix verification across all 10 user flows | `Done` |
 
 ---
@@ -101,6 +101,12 @@
 ---
 
 ## 6. Changelog
+
+- **2026-12-18 (Share / Refer Options & Studio Credits):**
+  - Added [`share.ts`](../codebase/planape.web.app/src/lib/share.ts) (`buildReferralUrl` with `?ref=@handle`, `buildReferralInviteText`, `shareOrCopyText` via Web Share API + clipboard fallback, WhatsApp/Telegram/X share URL builders, `captureReferralFromUrl()`, and `CREDIT_PARTNERS` metadata).
+  - Built [`ShareReferCard.tsx`](../codebase/planape.web.app/src/components/common/ShareReferCard.tsx), [`ShareReferSheet.tsx`](../codebase/planape.web.app/src/components/common/ShareReferSheet.tsx), and [`CreditsFooter.tsx`](../codebase/planape.web.app/src/components/common/CreditsFooter.tsx) (`CreditsFooter` + `CreditsCard`) crediting **Mandal Softwares** (`https://mandalsoft.in`) in association with **Etora Web Studio** (`https://etora.site`) for frontend design and development.
+  - Integrated Share / Refer flows across [`App.tsx`](../codebase/planape.web.app/src/App.tsx) (`?ref=` capture), [`AppShell.tsx`](../codebase/planape.web.app/src/components/layout/AppShell.tsx) (global `CreditsFooter` + `ShareReferSheet`), [`SettingsPage.tsx`](../codebase/planape.web.app/src/pages/SettingsPage.tsx) (`Share / Refer` header button, Account `ShareReferCard`, Archive & Data `CreditsCard`), [`ProfileTab.tsx`](../codebase/planape.web.app/src/components/progress/ProfileTab.tsx), [`CommunityTab.tsx`](../codebase/planape.web.app/src/components/progress/CommunityTab.tsx) (1-tap follow banner for stored referrer + invite card), [`QuestsBossTab.tsx`](../codebase/planape.web.app/src/components/progress/QuestsBossTab.tsx) (`Share Invite` for Co-Op boss raids), and [`CelebrationOverlay.tsx`](../codebase/planape.web.app/src/components/celebrations/CelebrationOverlay.tsx) (milestone `Share` button).
+  - **Verified:** `npm run lint` (0 errors), `tsc -p tsconfig.app.json --noEmit` (exit 0), `npm run build` (`2869` modules), and `npm run build:embedded` (`2869` modules -> `codebase/backend/public`).
 
 - **2026-12-16 (`tsconfig.app.json` Deprecation Cleanup):** Removed deprecated `"baseUrl": "."` from [`tsconfig.app.json`](../codebase/planape.web.app/tsconfig.app.json) while keeping `"paths": { "@/*": ["./src/*"] }`. Verified `npm run lint`, `tsc -p tsconfig.app.json --noEmit`, and `npm run build` (`2865` modules).
 - **2026-12-16 (Mobile-First Onboarding/Auth, Account Isolation, User Guide, Archive, Edits & Task Time Slots):**

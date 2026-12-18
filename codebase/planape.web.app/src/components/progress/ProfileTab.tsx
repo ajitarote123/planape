@@ -12,6 +12,7 @@ import {
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { Link } from 'react-router-dom';
+import { ShareReferCard } from '@/components/common/ShareReferCard';
 import { PlanApeMascot } from '@/components/mascot/PlanApeMascot';
 import { BADGE_CATALOG } from '@/constants/rpg';
 import { userApi } from '@/lib/api';
@@ -227,6 +228,17 @@ export function ProfileTab() {
           </div>
         </div>
       </section>
+
+      {/* Refer Friends to PlanApe */}
+      <ShareReferCard
+        compact
+        title="Refer Friends to PlanApe"
+        subtitle={
+          isCloudBacked
+            ? `Share your @${cleanHandle} invite link so friends can join PlanApe & team up with you.`
+            : 'Invite friends to try PlanApe — free offline-first tasks, habits & private ₹ cashbook.'
+        }
+      />
 
       {/* Public Opt-In + Handle Editor */}
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">

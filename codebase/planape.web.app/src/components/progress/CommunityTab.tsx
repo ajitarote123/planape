@@ -14,6 +14,7 @@ import {
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { Link } from 'react-router-dom';
+import { ShareReferCard } from '@/components/common/ShareReferCard';
 import { PlanApeMascot } from '@/components/mascot/PlanApeMascot';
 import { getEffectiveActionThreshold, MODULE_MAP } from '@/constants/modules';
 import { AUTO_REPAY_RATE, MAX_BORROW_COINS } from '@/constants/rpg';
@@ -21,6 +22,7 @@ import { useSoundEffects } from '@/hooks/useSoundEffects';
 import { communityApi } from '@/lib/api';
 import { cn } from '@/lib/cn';
 import { formatRelativeTime } from '@/lib/format';
+import { clearStoredReferrer, getStoredReferrer } from '@/lib/share';
 import { createAndDownloadAnonymousBackup } from '@/lib/sync';
 import { useAuthStore } from '@/store/authStore';
 import { useProgressionStore } from '@/store/progressionStore';
@@ -64,6 +66,7 @@ export function CommunityTab() {
   const [donateAmount, setDonateAmount] = useState('25');
   const [donateNote, setDonateNote] = useState('');
   const [busyKey, setBusyKey] = useState<string | null>(null);
+  const [storedReferrer, setStoredReferrer] = useState<string | null>(() => getStoredReferrer());
 
   const communityUnlocked = isUnlocked('community');
 
@@ -397,6 +400,51 @@ export function CommunityTab() {
       {/* VIEW 1: INSPIRATION FEED */}
       {view === 'feed' && (
         <div className="space-y-4">
+          {storedReferrer && storedReferrer.toLowerCase() !== (user.handle || '').toLowerCase() && (
+            <div className="card-tactile border-emerald-500/35 bg-emerald-500/10 p-3.5 flex flex-wrap items-center justify-between gap-2">
+              <p className="text-xs font-bold text-text-primary">
+                You were invited by <span className="font-mono font-extrabold text-accent-primary">@{storedReferrer}</span> — follow them to see their progress!
+              </p>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  disabled={busyKey === 'follow-referrer'}
+                  onClick={() => {
+                    setBusyKey('follow-referrer');
+                    void communityApi
+                      .follow(storedReferrer)
+                      .then(() => {
+                        toast.success(`Following @${storedReferrer}!`);
+                        clearStoredReferrer();
+                        setStoredReferrer(null);
+                        void refreshCommunity();
+                      })
+                      .catch((err) => {
+                        onError();
+                        toast.error(err instanceof Error ? err.message : `Could not follow @${storedReferrer}.`);
+                      })
+                      .finally(() => setBusyKey(null));
+                  }}
+                  className="btn-tactile-primary px-3 py-1.5 text-xs"
+                >
+                  <UserPlus className="h-3.5 w-3.5" />
+                  <span>Follow @{storedReferrer}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    clearStoredReferrer();
+                    setStoredReferrer(null);
+                  }}
+                  aria-label="Dismiss referral prompt"
+                  className="rounded-lg p-1 text-text-muted hover:text-text-primary"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
+            </div>
+          )}
+
           <form onSubmit={handleFollowSubmit} className="card-tactile p-4 flex flex-col gap-2 sm:flex-row">
             <input
               type="text"
@@ -470,6 +518,12 @@ export function CommunityTab() {
               ))}
             </div>
           )}
+
+          <ShareReferCard
+            compact
+            title="Invite Friends to PlanApe"
+            subtitle="Grow your accountability squad — share your referral link so friends can join & follow you."
+          />
         </div>
       )}
 
