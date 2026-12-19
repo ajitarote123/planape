@@ -8,7 +8,7 @@ interface CreditsFooterProps {
 
 export function CreditsFooter({ onOpenShare }: CreditsFooterProps) {
   return (
-    <footer className="mt-10 border-t border-border/70 pt-5 pb-3 text-center space-y-2">
+    <footer className="mt-10 border-t border-border/70 pt-5 pb-3 text-center">
       <div className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1 text-xs font-bold text-text-muted">
         {onOpenShare && (
           <>
@@ -30,35 +30,6 @@ export function CreditsFooter({ onOpenShare }: CreditsFooterProps) {
         <Link to="/terms" className="hover:text-text-primary transition-colors">
           Terms
         </Link>
-        <span aria-hidden="true">·</span>
-        <Link to="/settings#credits" className="hover:text-text-primary transition-colors">
-          Credits
-        </Link>
-      </div>
-
-      <div className="flex flex-col items-center gap-0.5 text-xs text-text-muted">
-        <div className="inline-flex flex-wrap items-center justify-center gap-1.5">
-          <a
-            href={CREDIT_PARTNERS.leadFirm.url}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="font-bold text-text-secondary hover:text-accent-primary transition-colors"
-          >
-            {CREDIT_PARTNERS.leadFirm.name}
-          </a>
-          <span aria-hidden="true" className="text-text-muted/60">
-            ×
-          </span>
-          <a
-            href={CREDIT_PARTNERS.associateStudio.url}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="font-bold text-text-secondary hover:text-accent-primary transition-colors"
-          >
-            {CREDIT_PARTNERS.associateStudio.name}
-          </a>
-        </div>
-        <p className="text-[11px] text-text-muted/75">Frontend Design &amp; Development</p>
       </div>
     </footer>
   );
