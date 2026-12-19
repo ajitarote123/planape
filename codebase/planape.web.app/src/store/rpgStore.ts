@@ -660,7 +660,7 @@ export const useRpgStore = create<RpgState>()(
         }
       },
 
-      syncFromUser: (user) =>
+      syncFromUser: (user) => {
         set((state) => ({
           xp: user.xp ?? state.xp,
           level: user.level ?? state.level,
@@ -677,9 +677,21 @@ export const useRpgStore = create<RpgState>()(
           freezesAvailable: user.freezes_available ?? state.freezesAvailable,
           comboCount: user.combo_count ?? state.comboCount,
           mascotMood: user.is_exhausted ? 'exhausted' : state.mascotMood,
-        })),
+        }));
+        const cur = get();
+        const skins: SkinId[] = [];
+        const outfits: OutfitId[] = [];
+        if (cur.level >= 3 || cur.currentStreak >= 3) outfits.push('shades');
+        if (cur.level >= 4 || cur.currentStreak >= 7) skins.push('sunset-saffron');
+        if (cur.currentStreak >= 14) outfits.push('zen-robe');
+        if (cur.repPlus >= 5) outfits.push('golden-aura');
+        if (cur.level >= 7 || cur.repPlus >= 10) skins.push('royal-gold');
+        if (skins.length || outfits.length) {
+          useThemeStore.getState().unlockCosmetics({ skins, outfits });
+        }
+      },
 
-      hydrateRpgStats: (stats) =>
+      hydrateRpgStats: (stats) => {
         set((state) => ({
           hp: stats.hp ?? state.hp,
           maxHp: stats.max_hp ?? state.maxHp,
@@ -698,7 +710,19 @@ export const useRpgStore = create<RpgState>()(
           comboCount: stats.combo_count ?? state.comboCount,
           dailyCoinsEarned: stats.daily_coins_earned ?? state.dailyCoinsEarned,
           bossShieldUntil: stats.boss_shield_until ?? state.bossShieldUntil,
-        })),
+        }));
+        const cur = get();
+        const skins: SkinId[] = [];
+        const outfits: OutfitId[] = [];
+        if (cur.level >= 3 || cur.currentStreak >= 3) outfits.push('shades');
+        if (cur.level >= 4 || cur.currentStreak >= 7) skins.push('sunset-saffron');
+        if (cur.currentStreak >= 14) outfits.push('zen-robe');
+        if (cur.repPlus >= 5) outfits.push('golden-aura');
+        if (cur.level >= 7 || cur.repPlus >= 10) skins.push('royal-gold');
+        if (skins.length || outfits.length) {
+          useThemeStore.getState().unlockCosmetics({ skins, outfits });
+        }
+      },
 
       hydrateFullRpgResponse: (res) => {
         get().hydrateRpgStats(res.rpg);

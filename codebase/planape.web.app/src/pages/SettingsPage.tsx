@@ -34,6 +34,7 @@ import { EncryptedVaultUnlockModal } from '@/components/auth/EncryptedVaultUnloc
 import { SignOutSheet } from '@/components/auth/SignOutSheet';
 import { ArchivePanel } from '@/components/common/ArchivePanel';
 import { CreditsCard } from '@/components/common/CreditsFooter';
+import { PlanApeLogo } from '@/components/common/PlanApeLogo';
 import { ShareCard } from '@/components/common/ShareCard';
 import { ShareSheet } from '@/components/common/ShareSheet';
 import { PlanApeMascot } from '@/components/mascot/PlanApeMascot';
@@ -732,17 +733,23 @@ export function SettingsPage() {
       {/* TAB 2: APPEARANCE & SENSORY */}
       {activeTab === 'appearance' && (
         <section className="card-tactile p-4 sm:p-5 space-y-4">
-          <div className="flex items-center justify-between">
+          <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
               <h2 className="text-base font-extrabold text-text-primary flex items-center gap-2">
                 <Palette className="h-4 w-4 text-accent-primary" />
-                <span>Theme, Earned Skins &amp; Outfit</span>
+                <span>Theme, Earned Skins &amp; Wearables</span>
               </h2>
               <p className="text-sm text-text-secondary">
-                Switch light/dark mode or equip cosmetics you&apos;ve earned.
+                Switch light/dark mode or equip cosmetics — your live icon &amp; logo update with your equipped wearable!
               </p>
             </div>
-            <PlanApeMascot mood="happy" outfit={activeOutfit} size="sm" />
+            <PlanApeLogo
+              mood="happy"
+              outfit={activeOutfit}
+              skin={activeSkin}
+              size="sm"
+              subtitle="Live Icon"
+            />
           </div>
 
           <div className="flex flex-wrap items-center gap-2">

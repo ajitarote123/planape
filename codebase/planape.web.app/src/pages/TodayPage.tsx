@@ -41,6 +41,7 @@ import {
 import { getEffectiveTaskThreshold, MODULE_MAP } from '@/constants/modules';
 import { useSoundEffects } from '@/hooks/useSoundEffects';
 import { getSanctumToken } from '@/lib/api';
+import { syncAppBadgeCount } from '@/lib/appIcon';
 import { safeRandomUuid } from '@/lib/crypto';
 import {
   db,
@@ -219,6 +220,13 @@ export function TodayPage() {
     () => getDateWorkSummary(sortedTasks, activeDateIso, todayIso),
     [sortedTasks, activeDateIso, todayIso],
   );
+
+  useEffect(() => {
+    const remainingToday = sortedTasks.filter(
+      (t) => t.status === 'todo' && (!getTaskDueIsoDay(t) || (getTaskDueIsoDay(t) ?? '') <= todayIso),
+    ).length;
+    syncAppBadgeCount(remainingToday);
+  }, [sortedTasks, todayIso]);
 
   const handleAddTask = async (draft: NewTaskDraft) => {
     const now = new Date().toISOString();

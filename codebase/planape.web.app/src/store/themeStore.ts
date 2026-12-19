@@ -1,6 +1,7 @@
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 import type { ColorMode, OutfitId, SkinId, UserSettings } from '@/types';
+import { syncAppIconsWithCosmetics } from '@/lib/appIcon';
 import { setHapticsEnabled as applyHapticsFlag } from '@/lib/haptics';
 import { setSoundMuted } from '@/lib/sound';
 
@@ -58,6 +59,7 @@ export const useThemeStore = create<ThemeState>()(
       setActiveOutfit: (outfit) => {
         if (!get().unlockedOutfits.includes(outfit)) return;
         set({ activeOutfit: outfit });
+        get().applyThemeToDom();
       },
 
       toggleSound: () => {
@@ -105,7 +107,7 @@ export const useThemeStore = create<ThemeState>()(
 
       applyThemeToDom: () => {
         if (typeof document === 'undefined') return;
-        const { colorMode, activeSkin, soundEnabled, hapticsEnabled } = get();
+        const { colorMode, activeSkin, activeOutfit, soundEnabled, hapticsEnabled } = get();
         const prefersDark =
           typeof window !== 'undefined' &&
           window.matchMedia?.('(prefers-color-scheme: dark)').matches;
@@ -120,6 +122,8 @@ export const useThemeStore = create<ThemeState>()(
           const palette = SKIN_THEME_COLORS[activeSkin] ?? SKIN_THEME_COLORS['classic-jungle'];
           metaTheme.setAttribute('content', isDark ? palette.dark : palette.light);
         }
+
+        syncAppIconsWithCosmetics(activeOutfit, activeSkin);
 
         setSoundMuted(!soundEnabled);
         applyHapticsFlag(hapticsEnabled);

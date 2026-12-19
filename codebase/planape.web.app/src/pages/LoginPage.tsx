@@ -17,7 +17,7 @@ import {
 import toast from 'react-hot-toast';
 import { Link, useNavigate } from 'react-router-dom';
 import { EncryptedVaultUnlockModal } from '@/components/auth/EncryptedVaultUnlockModal';
-import { PlanApeMascot } from '@/components/mascot/PlanApeMascot';
+import { PlanApeLogo } from '@/components/common/PlanApeLogo';
 import { useSoundEffects } from '@/hooks/useSoundEffects';
 import { APPLE_EMAIL_DOMAINS, isAppleEmail } from '@/lib/appleEmail';
 import { parsePlanApeBackupFile } from '@/lib/backupFile';
@@ -43,6 +43,7 @@ export function LoginPage() {
   const user = useAuthStore((s) => s.user);
   const isCloudBacked = useAuthStore((s) => s.isCloudBacked);
   const activeOutfit = useThemeStore((s) => s.activeOutfit);
+  const activeSkin = useThemeStore((s) => s.activeSkin);
   const { onUnlock, onError } = useSoundEffects();
 
   const [appleOpen, setAppleOpen] = useState(false);
@@ -246,7 +247,13 @@ export function LoginPage() {
       <div className="card-tactile p-5 sm:p-6 space-y-4">
         <div className="text-center space-y-2">
           <div className="mx-auto flex justify-center">
-            <PlanApeMascot mood="happy" outfit={activeOutfit} size="lg" />
+            <PlanApeLogo
+              mood="happy"
+              outfit={activeOutfit}
+              skin={activeSkin}
+              size="lg"
+              showWordmark={false}
+            />
           </div>
           <h1 className="text-2xl font-extrabold text-text-primary">
             {isUpgradingAnonymous ? 'Link Your Account' : 'Sign In & Sync'}

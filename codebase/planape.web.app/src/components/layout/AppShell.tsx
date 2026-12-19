@@ -29,8 +29,8 @@ import { useThemeStore } from '@/store/themeStore';
 import { CelebrationOverlay } from '@/components/celebrations/CelebrationOverlay';
 import { FlyingParticles } from '@/components/celebrations/FlyingParticles';
 import { CreditsFooter } from '@/components/common/CreditsFooter';
+import { PlanApeLogo } from '@/components/common/PlanApeLogo';
 import { ShareSheet } from '@/components/common/ShareSheet';
-import { PlanApeMascot } from '@/components/mascot/PlanApeMascot';
 
 interface NavPillar {
   id: 'today' | 'habits' | 'money' | 'progress';
@@ -96,13 +96,14 @@ export function AppShell() {
       <header className="sticky top-0 z-40 border-b border-border bg-glass pt-safe">
         <div className="mx-auto max-w-4xl px-3 py-2.5 sm:px-5 space-y-2 sm:space-y-0">
           <div className="flex items-center justify-between gap-2">
-            {/* [Ape + Greeting] */}
+            {/* [Ape Emblem + Greeting] */}
             <div className="flex min-w-0 flex-1 items-center gap-2.5">
-              <Link to="/" className="shrink-0">
-                <PlanApeMascot
+              <Link to="/" className="shrink-0" aria-label="PlanApe Home">
+                <PlanApeLogo
                   mood={isExhausted ? 'exhausted' : mascotMood}
                   outfit={activeOutfit}
                   size="xs"
+                  showWordmark={false}
                 />
               </Link>
               <div className="min-w-0 leading-tight">
