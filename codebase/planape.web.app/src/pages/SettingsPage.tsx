@@ -29,13 +29,13 @@ import {
   Zap,
 } from 'lucide-react';
 import toast from 'react-hot-toast';
-import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { EncryptedVaultUnlockModal } from '@/components/auth/EncryptedVaultUnlockModal';
 import { SignOutSheet } from '@/components/auth/SignOutSheet';
 import { ArchivePanel } from '@/components/common/ArchivePanel';
 import { CreditsCard } from '@/components/common/CreditsFooter';
-import { ShareReferCard } from '@/components/common/ShareReferCard';
-import { ShareReferSheet } from '@/components/common/ShareReferSheet';
+import { ShareCard } from '@/components/common/ShareCard';
+import { ShareSheet } from '@/components/common/ShareSheet';
 import { PlanApeMascot } from '@/components/mascot/PlanApeMascot';
 import { CURRENCY_OPTIONS } from '@/constants/categories';
 import { MODULE_MAP, POWER_MODE_NOTICE, POWER_MODE_OPTIONS } from '@/constants/modules';
@@ -77,6 +77,7 @@ type SettingsTab = 'account' | 'appearance' | 'preferences' | 'data';
 const VALID_TABS: SettingsTab[] = ['account', 'appearance', 'preferences', 'data'];
 
 export function SettingsPage() {
+  const location = useLocation();
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
   const rawTab = searchParams.get('tab') as SettingsTab | null;
@@ -152,6 +153,13 @@ export function SettingsPage() {
   useEffect(() => {
     void ensureLocalKeyBundle(user.uuid).then((b) => setRecoveryCode(b.recoveryCode));
   }, [user.uuid]);
+
+  useEffect(() => {
+    if (location.hash === '#credits') {
+      const el = document.getElementById('credits');
+      el?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+  }, [location.hash]);
 
   const buildCurrentSettingsSnapshot = (): UserSettings => ({
     color_mode: colorMode,
@@ -512,7 +520,7 @@ export function SettingsPage() {
             className="btn-tactile-primary px-3.5 py-2 text-xs"
           >
             <Share2 className="h-4 w-4" />
-            <span>Share / Refer</span>
+            <span>Share</span>
           </button>
 
           <button
@@ -717,7 +725,7 @@ export function SettingsPage() {
           </div>
         </section>
 
-        <ShareReferCard />
+        <ShareCard />
         </div>
       )}
 
@@ -1245,10 +1253,10 @@ export function SettingsPage() {
               )}
             </div>
           </section>
-
-          <CreditsCard onOpenShare={() => setShareOpen(true)} />
         </div>
       )}
+
+      <CreditsCard />
 
       <SignOutSheet
         open={signOutMode !== null}
@@ -1278,7 +1286,7 @@ export function SettingsPage() {
         onUnlocked={() => setVaultUnlock({ open: false, skippedCount: 0, handle: '' })}
       />
 
-      <ShareReferSheet open={shareOpen} onClose={() => setShareOpen(false)} />
+      <ShareSheet open={shareOpen} onClose={() => setShareOpen(false)} />
     </div>
   );
 }

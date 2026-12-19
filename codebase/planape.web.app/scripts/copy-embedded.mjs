@@ -34,6 +34,7 @@ for (const entry of fs.readdirSync(targetDir)) {
     entry === 'registerSW.js' ||
     entry === 'firebase-messaging-sw.js' ||
     entry === 'favicon.svg' ||
+    entry === 'og-share.png' ||
     /^workbox-.*\.js$/.test(entry)
   ) {
     fs.rmSync(path.join(targetDir, entry), { force: true });

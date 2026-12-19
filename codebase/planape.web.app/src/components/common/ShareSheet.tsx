@@ -1,14 +1,14 @@
 import { useEffect } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { X } from 'lucide-react';
-import { ShareReferCard } from '@/components/common/ShareReferCard';
+import { ShareCard } from '@/components/common/ShareCard';
 
-interface ShareReferSheetProps {
+interface ShareSheetProps {
   open: boolean;
   onClose: () => void;
 }
 
-export function ShareReferSheet({ open, onClose }: ShareReferSheetProps) {
+export function ShareSheet({ open, onClose }: ShareSheetProps) {
   useEffect(() => {
     if (!open) return;
     const onKeyDown = (e: KeyboardEvent) => {
@@ -28,7 +28,7 @@ export function ShareReferSheet({ open, onClose }: ShareReferSheetProps) {
           className="sheet-backdrop z-[110]"
           role="dialog"
           aria-modal="true"
-          aria-label="Share and refer PlanApe"
+          aria-label="Share PlanApe"
           onClick={(e) => {
             if (e.target === e.currentTarget) onClose();
           }}
@@ -42,7 +42,7 @@ export function ShareReferSheet({ open, onClose }: ShareReferSheetProps) {
           >
             <div className="flex items-center justify-between">
               <span className="text-xs font-extrabold uppercase tracking-wider text-text-muted">
-                Invite Friends
+                Share PlanApe
               </span>
               <button
                 type="button"
@@ -54,7 +54,7 @@ export function ShareReferSheet({ open, onClose }: ShareReferSheetProps) {
               </button>
             </div>
 
-            <ShareReferCard className="border-0 shadow-none p-0 sm:p-0 bg-transparent" />
+            <ShareCard className="border-0 shadow-none p-0 sm:p-0 bg-transparent" />
           </motion.div>
         </motion.div>
       )}

@@ -12,12 +12,14 @@ import {
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { Link } from 'react-router-dom';
-import { ShareReferCard } from '@/components/common/ShareReferCard';
+import { ShareCard } from '@/components/common/ShareCard';
 import { PlanApeMascot } from '@/components/mascot/PlanApeMascot';
 import { BADGE_CATALOG } from '@/constants/rpg';
 import { userApi } from '@/lib/api';
 import { cn } from '@/lib/cn';
 import { copyTextToClipboard } from '@/lib/format';
+import { shareContent } from '@/lib/share';
+import { generatePlanApeShareImage } from '@/lib/shareImage';
 import { useAuthStore } from '@/store/authStore';
 import { useRpgStore } from '@/store/rpgStore';
 import { useThemeStore } from '@/store/themeStore';
@@ -35,6 +37,7 @@ export function ProfileTab() {
   const isCloudBacked = useAuthStore((s) => s.isCloudBacked);
   const patchUser = useAuthStore((s) => s.patchUser);
   const setUser = useAuthStore((s) => s.setUser);
+  const activeSkin = useThemeStore((s) => s.activeSkin);
   const activeOutfit = useThemeStore((s) => s.activeOutfit);
   const level = useRpgStore((s) => s.level);
   const xp = useRpgStore((s) => s.xp);
@@ -75,19 +78,35 @@ export function ProfileTab() {
 
   const handleShareProfile = async () => {
     const shareText = `Check out my PlanApe progress: Level ${level} · ${currentStreak}d Streak · ${repPlus} Rep+`;
-    if (navigator.share) {
-      try {
-        await navigator.share({
-          title: `PlanApe — @${cleanHandle}`,
-          text: shareText,
-          url: shareUrl,
-        });
-        return;
-      } catch {
-        // User cancelled or unsupported; fallback to copy
-      }
+    let imageFile: File | null = null;
+    try {
+      const img = await generatePlanApeShareImage({
+        badgeLabel: 'PLANAPE PROFILE',
+        headline: `${user.name} · Level ${level}`,
+        subtitle: `${currentStreak}d streak · ${repPlus} Rep+ · ${unlockedBadgeCount} trophy badges`,
+        handle: cleanHandle,
+        userName: user.name,
+        isCloudBacked,
+        stats: [`Lvl ${level}`, `${currentStreak}d Streak`, `${repPlus} Rep+`],
+        shareUrl,
+        skin: activeSkin,
+        outfit: activeOutfit,
+        mood: 'cheering',
+      });
+      imageFile = img.file;
+    } catch {
+      // Fallback to text/URL share if canvas fails
     }
-    await handleCopyLink();
+
+    const res = await shareContent({
+      title: `PlanApe — @${cleanHandle}`,
+      text: shareText,
+      url: shareUrl,
+      imageFile,
+    });
+    if (res === 'copied') {
+      toast.success('Profile link copied!');
+    }
   };
 
   const handleSaveIdentity = async (e: FormEvent) => {
@@ -229,14 +248,14 @@ export function ProfileTab() {
         </div>
       </section>
 
-      {/* Refer Friends to PlanApe */}
-      <ShareReferCard
+      {/* Share PlanApe with Friends */}
+      <ShareCard
         compact
-        title="Refer Friends to PlanApe"
+        title="Share PlanApe"
         subtitle={
           isCloudBacked
-            ? `Share your @${cleanHandle} invite link so friends can join PlanApe & team up with you.`
-            : 'Invite friends to try PlanApe — free offline-first tasks, habits & private ₹ cashbook.'
+            ? `Share your @${cleanHandle} link and card image with friends.`
+            : 'Share PlanApe with friends — offline-first tasks, habits & private ₹ cashbook.'
         }
       />
 

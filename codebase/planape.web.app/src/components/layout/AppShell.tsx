@@ -29,7 +29,7 @@ import { useThemeStore } from '@/store/themeStore';
 import { CelebrationOverlay } from '@/components/celebrations/CelebrationOverlay';
 import { FlyingParticles } from '@/components/celebrations/FlyingParticles';
 import { CreditsFooter } from '@/components/common/CreditsFooter';
-import { ShareReferSheet } from '@/components/common/ShareReferSheet';
+import { ShareSheet } from '@/components/common/ShareSheet';
 import { PlanApeMascot } from '@/components/mascot/PlanApeMascot';
 
 interface NavPillar {
@@ -332,7 +332,7 @@ export function AppShell() {
         <CreditsFooter onOpenShare={() => setShareOpen(true)} />
       </main>
 
-      <ShareReferSheet open={shareOpen} onClose={() => setShareOpen(false)} />
+      <ShareSheet open={shareOpen} onClose={() => setShareOpen(false)} />
 
       {/* Mobile Dynamic Bottom Nav Bar (hidden on pure Day 1, max 4 pillars as unlocked) */}
       {showNavBar && (

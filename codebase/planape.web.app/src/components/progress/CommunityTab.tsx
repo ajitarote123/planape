@@ -14,7 +14,7 @@ import {
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { Link } from 'react-router-dom';
-import { ShareReferCard } from '@/components/common/ShareReferCard';
+import { ShareCard } from '@/components/common/ShareCard';
 import { PlanApeMascot } from '@/components/mascot/PlanApeMascot';
 import { getEffectiveActionThreshold, MODULE_MAP } from '@/constants/modules';
 import { AUTO_REPAY_RATE, MAX_BORROW_COINS } from '@/constants/rpg';
@@ -436,7 +436,7 @@ export function CommunityTab() {
                     clearStoredReferrer();
                     setStoredReferrer(null);
                   }}
-                  aria-label="Dismiss referral prompt"
+                  aria-label="Dismiss share prompt"
                   className="rounded-lg p-1 text-text-muted hover:text-text-primary"
                 >
                   <X className="h-4 w-4" />
@@ -519,10 +519,10 @@ export function CommunityTab() {
             </div>
           )}
 
-          <ShareReferCard
+          <ShareCard
             compact
-            title="Invite Friends to PlanApe"
-            subtitle="Grow your accountability squad — share your referral link so friends can join & follow you."
+            title="Share PlanApe with Friends"
+            subtitle="Grow your accountability squad — share your link and card image so friends can join & follow you."
           />
         </div>
       )}

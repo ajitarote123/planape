@@ -21,7 +21,8 @@ import { DAILY_COIN_CAP, getXpLevelProgress, SURVIVAL_ITEMS } from '@/constants/
 import { useSoundEffects } from '@/hooks/useSoundEffects';
 import { rpgApi } from '@/lib/api';
 import { cn } from '@/lib/cn';
-import { buildReferralUrl, sanitizeHandle, shareOrCopyText } from '@/lib/share';
+import { buildShareUrl, sanitizeHandle, shareContent } from '@/lib/share';
+import { generatePlanApeShareImage } from '@/lib/shareImage';
 import { syncWithCloud } from '@/lib/sync';
 import { useAuthStore } from '@/store/authStore';
 import { useProgressionStore } from '@/store/progressionStore';
@@ -35,6 +36,7 @@ export function QuestsBossTab() {
   const totalActionsCount = useProgressionStore((s) => s.totalActionsCount);
   const isCloudBacked = useAuthStore((s) => s.isCloudBacked);
   const user = useAuthStore((s) => s.user);
+  const activeSkin = useThemeStore((s) => s.activeSkin);
   const activeOutfit = useThemeStore((s) => s.activeOutfit);
   const unlockCosmetics = useThemeStore((s) => s.unlockCosmetics);
 
@@ -522,22 +524,43 @@ export function QuestsBossTab() {
                 type="button"
                 onClick={() => {
                   const clean = isCloudBacked ? sanitizeHandle(user.handle) : '';
-                  const url = buildReferralUrl(user.handle, isCloudBacked);
+                  const url = buildShareUrl(user.handle, isCloudBacked);
                   const msg = clean
                     ? `Team up with me (@${clean}) to defeat ${activeBoss.name} in PlanApe! ⚔️🦍`
                     : `Join me on PlanApe to battle weekly RPG bosses (${activeBoss.name})! ⚔️🦍`;
-                  void shareOrCopyText({
-                    title: `PlanApe Co-Op Boss — ${activeBoss.name}`,
-                    text: msg,
-                    url,
-                  }).then((res) => {
+                  void (async () => {
+                    let imageFile: File | null = null;
+                    try {
+                      const img = await generatePlanApeShareImage({
+                        badgeLabel: 'WEEKLY CO-OP BOSS RAID',
+                        headline: activeBoss.name,
+                        subtitle: `${activeBoss.current_hp}/${activeBoss.max_hp} HP left — join my squad in PlanApe!`,
+                        handle: user.handle,
+                        userName: user.name,
+                        isCloudBacked,
+                        stats: [`Lvl ${level}`, `Week ${activeBoss.week_key}`, `${bossParticipants.length || 1} Raider(s)`],
+                        shareUrl: url,
+                        skin: activeSkin,
+                        outfit: activeOutfit,
+                        mood: 'attack',
+                      });
+                      imageFile = img.file;
+                    } catch {
+                      // Fallback to text/URL share
+                    }
+                    const res = await shareContent({
+                      title: `PlanApe Co-Op Boss — ${activeBoss.name}`,
+                      text: msg,
+                      url,
+                      imageFile,
+                    });
                     if (res === 'copied') toast.success('Co-Op invite copied!');
-                  });
+                  })();
                 }}
                 className="btn-tactile-secondary px-3 py-2 text-xs"
               >
                 <Share2 className="h-3.5 w-3.5 text-accent-primary" />
-                <span>Share Invite</span>
+                <span>Share</span>
               </button>
             </form>
           )}

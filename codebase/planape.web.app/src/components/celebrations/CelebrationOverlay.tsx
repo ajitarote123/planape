@@ -6,7 +6,8 @@ import { useNavigate } from 'react-router-dom';
 import { MODULE_MAP } from '@/constants/modules';
 import { APE_OUTFITS, EARNED_SKINS } from '@/constants/rpg';
 import { useSoundEffects } from '@/hooks/useSoundEffects';
-import { buildReferralUrl, shareOrCopyText } from '@/lib/share';
+import { buildShareUrl, shareContent } from '@/lib/share';
+import { generatePlanApeShareImage } from '@/lib/shareImage';
 import { useAuthStore } from '@/store/authStore';
 import { useRpgStore } from '@/store/rpgStore';
 import { useThemeStore } from '@/store/themeStore';
@@ -16,9 +17,12 @@ import { ConfettiCanvas } from './ConfettiCanvas';
 export function CelebrationOverlay() {
   const current = useRpgStore((s) => s.celebrationQueue[0]);
   const shiftCelebration = useRpgStore((s) => s.shiftCelebration);
+  const activeSkin = useThemeStore((s) => s.activeSkin);
   const activeOutfit = useThemeStore((s) => s.activeOutfit);
   const user = useAuthStore((s) => s.user);
   const isCloudBacked = useAuthStore((s) => s.isCloudBacked);
+  const level = useRpgStore((s) => s.level);
+  const currentStreak = useRpgStore((s) => s.currentStreak);
   const { onUnlock, onLevelUp, onChestOpen } = useSoundEffects();
   const navigate = useNavigate();
 
@@ -59,14 +63,45 @@ export function CelebrationOverlay() {
 
   const handleShareMilestone = async () => {
     if (!current) return;
-    const url = buildReferralUrl(user.handle, isCloudBacked);
-    const res = await shareOrCopyText({
+    const url = buildShareUrl(user.handle, isCloudBacked);
+    let imageFile: File | null = null;
+    try {
+      const stats: string[] = [];
+      if (current.rewardCoins) stats.push(`+${current.rewardCoins} Coins`);
+      if (current.rewardXp) stats.push(`+${current.rewardXp} XP`);
+      stats.push(`Lvl ${level}`, `${currentStreak}d Streak`);
+
+      const img = await generatePlanApeShareImage({
+        badgeLabel:
+          current.kind === 'boss_victory'
+            ? 'WEEKLY BOSS DEFEATED'
+            : current.kind === 'level_up'
+              ? 'LEVEL UP MILESTONE'
+              : 'PLANAPE MILESTONE',
+        headline: current.title,
+        subtitle: current.subtitle,
+        handle: user.handle,
+        userName: user.name,
+        isCloudBacked,
+        stats,
+        shareUrl: url,
+        skin: activeSkin,
+        outfit: current.unlockedOutfit ?? activeOutfit,
+        mood: current.kind === 'boss_victory' ? 'attack' : 'cheering',
+      });
+      imageFile = img.file;
+    } catch {
+      // Fallback to text/URL share
+    }
+
+    const res = await shareContent({
       title: `PlanApe Milestone: ${current.title}`,
       text: `🦍 ${current.title} in PlanApe! ${current.subtitle}`,
       url,
+      imageFile,
     });
     if (res === 'copied') {
-      toast.success('Milestone & invite link copied!');
+      toast.success('Milestone & share link copied!');
     }
   };
 

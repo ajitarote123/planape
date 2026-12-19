@@ -1,7 +1,7 @@
 # PlanApe V2 — Status Tracker
 
-> **Last Updated:** 2026-12-18  
-> **Active Milestone:** Share/Refer, Studio Credits, Installable PWA Hardening & Mobile-First V2 Polish Verified — Ready to Deploy  
+> **Last Updated:** 2026-12-19  
+> **Active Milestone:** Share (with Image & Instagram), Studio Credits Redesign, Installable PWA Hardening & Mobile-First V2 Polish Verified — Ready to Deploy  
 > **Session Entry Rule:** Always read this tracker first (and [`docs/11_DEV_PLAN.md`](./11_DEV_PLAN.md) when planning work).
 
 ---
@@ -19,7 +19,7 @@
 | **Phase 6** | Social Economy (`/@handle`, Borrow/Lend/Donate) & Insights | `Done` | `0%` Borrow/Lend (`5`–`100` coins, 25% auto-repay + 1-tap Repay Early), capped `Rep+` Donations, Following Inspiration Feed, opt-in `/u/:handle` & `/@:handle`, Stage 6 Recharts `Full Insights`. |
 | **Phase 7** | Hardening, Audit Repairs, Live QA & Deploy Prep | `Verified (Dev) / Pending Deploy` | Full-stack audit + live QA fixes landed; `php artisan test` (**19 passed, 324 assertions**), FE lint/typecheck/build/embedded, and live FE <-> BE Chrome CDP E2E (`58` API calls, `0` errors across Flows 1–10) all passed; Google Link `avatar` column widened to `TEXT` + Firebase claim bounds hardened. |
 | **Phase 8** | Mobile-First UX, Auth Isolation, User Guide & Time Slots | `Done` | Mobile contrast & `>=16px` inputs, isolated account switching, `signInWithRedirect`, 5-step `UserGuideSheet`, full edits + `ArchivePanel` Undo, E2EE task `start_time`/`end_time` slots, and 4-tab `SettingsPage`. |
-| **Phase 9** | Share/Refer, Studio Credits & Installable PWA Hardening | `Done` | `?ref=@handle` referral capture & multi-channel share UI, Mandal Softwares + Etora Web Studio credits, early `beforeinstallprompt` + `virtual:pwa-register`, `icon-maskable-512.png`, `devOptions`, header/banner/Settings install UX. |
+| **Phase 9** | Share (Image + Instagram), Studio Credits & PWA Hardening | `Done` | Branded `1080×1080` Canvas PNG share cards + `og-share.png`, Instagram/WhatsApp/Telegram/X/Web Share L2, redesigned Mandal Softwares + Etora Web Studio colophon & `#credits` showcase, early `beforeinstallprompt` + `virtual:pwa-register`, `icon-maskable-512.png`, `devOptions`, header/banner/Settings install UX. |
 
 ---
 
@@ -29,8 +29,8 @@
 |---|---|---|
 | **V2 Documentation** | [`00_INDEX.md`](./00_INDEX.md), [`01_SPECIFICATION.md`](./01_SPECIFICATION.md), [`02_PROGRESSION_GAMIFICATION.md`](./02_PROGRESSION_GAMIFICATION.md), [`03_TECH_E2EE_SOCIAL.md`](./03_TECH_E2EE_SOCIAL.md), [`11_DEV_PLAN.md`](./11_DEV_PLAN.md), [`12_STATUS_TRACKER.md`](./12_STATUS_TRACKER.md) | `Done` |
 | **Laravel 12 Backend** | Config, `6` V2 migrations (`9` total), `23` models, `9` services, `6` controllers (`30` `/api/v1/*` routes), `3` scheduled commands + `SendFcmNotificationJob`, seeders, `5` test suites (`19` tests) | `Done` |
-| **Frontend Core** | Playful Tactile Minimalism CSS + 4 earned skins (`color-scheme`, `16px` mobile inputs), Web Crypto E2EE + `.planape` backup (`navigator.share` fallback), Dexie + coalesced sync + restore helpers, Zustand stores (isolated account switching + `guideStore`), Celebration Engine, `pwaInstall` (`registerSW` + early prompt capture), `share.ts`, `AppShell` (`CreditsFooter` + `Install`/`Update` pills) | `Done` |
-| **Frontend Pages** | `TodayPage` (dates/time slots, per-date `%`, Quick Tour, `PwaInstallBanner`), `HabitsPage` (emoji edit, archive, undo), `MoneyPage` (`MoneyEditSheet`, budget/jar edit, undo), `ProgressPage` (incl. 7-day completion %), `PublicProfilePage`, `SettingsPage` (4-tab layout + `ArchivePanel` + `SignOutSheet` + `ShareReferCard` + `CreditsCard` + PWA card), `LoginPage` (`signInWithRedirect`, `EncryptedVaultUnlockModal`, referrer pill), `UserGuideSheet`, `PrivacyPage`, `TermsPage`, `App.tsx` | `Done` |
+| **Frontend Core** | Playful Tactile Minimalism CSS + 4 earned skins (`color-scheme`, `16px` mobile inputs), Web Crypto E2EE + `.planape` backup (`navigator.share` fallback), Dexie + coalesced sync + restore helpers, Zustand stores (isolated account switching + `guideStore`), Celebration Engine, `pwaInstall` (`registerSW` + early prompt capture), `share.ts` + `shareImage.ts`, `AppShell` (`CreditsFooter` + `ShareSheet` + `Install`/`Update` pills) | `Done` |
+| **Frontend Pages** | `TodayPage` (dates/time slots, per-date `%`, Quick Tour, `PwaInstallBanner`), `HabitsPage` (emoji edit, archive, undo), `MoneyPage` (`MoneyEditSheet`, budget/jar edit, undo), `ProgressPage` (incl. 7-day completion %), `PublicProfilePage`, `SettingsPage` (4-tab layout + `ArchivePanel` + `SignOutSheet` + `ShareCard` + `#credits` `CreditsCard` + PWA card), `LoginPage` (`signInWithRedirect`, `EncryptedVaultUnlockModal`, referrer pill), `UserGuideSheet`, `PrivacyPage`, `TermsPage`, `App.tsx` | `Done` |
 | **Full-Stack Audit & Live QA** | Deep FE + BE line-by-line audit, SQLite V2 DB repair, live FE <-> BE Chrome CDP E2E (catching & verifying 3 live bugs), and post-fix verification across all 10 user flows | `Done` |
 
 ---
@@ -56,8 +56,8 @@
 | **Backend Syntax, Routes, Schedule & DB** | `php -l` (`app,bootstrap,config,database,routes,tests`), `php artisan route:list --path=api/v1`, `php artisan schedule:list`, `php artisan migrate:status` | `Passed` (`PHP_SYNTAX_OK=89 FAIL=0`, `30` API v1 routes, `3` scheduled commands, all `9` migrations `[1]`/`[2]` Ran on `database/database.sqlite`) |
 | **Frontend Lint** | `cd codebase/planape.web.app; npm run lint` | `Passed` (`eslint .`, exit `0`) |
 | **Frontend Typecheck** | `cd codebase/planape.web.app; npx tsc -p tsconfig.app.json --noEmit` | `Passed` (exit `0`) |
-| **Frontend Standalone Build** | `cd codebase/planape.web.app; npm run build` | `Passed` (`tsc -b && vite build`, exit `0`, `2873` modules -> `dist/` + `dist/sw.js`, `44` precache entries) |
-| **Frontend Embedded Build** | `cd codebase/planape.web.app; npm run build:embedded` | `Passed` (exit `0`, `2873` modules -> `dist-embedded/` -> synced to `codebase/backend/public/spa.html`) |
+| **Frontend Standalone Build** | `cd codebase/planape.web.app; npm run build` | `Passed` (`tsc -b && vite build`, exit `0`, `2874` modules -> `dist/` + `dist/sw.js`, `46` precache entries) |
+| **Frontend Embedded Build** | `cd codebase/planape.web.app; npm run build:embedded` | `Passed` (exit `0`, `2874` modules -> `dist-embedded/` -> synced to `codebase/backend/public/spa.html`) |
 | **ECDSA P1363 -> DER Crypto Check** | Node `crypto.verify` over `60` random P-256 signatures (incl. high-R, high-S, leading-zero) | `Passed` (`ECDSA_DER_VERIFIED`, exit `0`) |
 | **Live FE <-> Live BE Chrome CDP E2E** | Live `vite preview` (`127.0.0.1:4174`) <-> live Laravel API backed by `database.sqlite` | `Passed` (`ALL_LIVE_FE_BE_E2E_PASSED=true`: `TOTAL_API_CALLS=58`, `CONSOLE_ERRORS_COUNT=0`, `PAGE_EXCEPTIONS_COUNT=0`, `FAILED_API_COUNT=0` across Flows 1–10; see below) |
 
@@ -103,6 +103,12 @@
 ---
 
 ## 6. Changelog
+
+- **2026-12-19 (Credits Redesign, Share-Only Copy, Instagram & Shareable Image Cards):**
+  - **Professional Credits Strategy & Redesign ([`CreditsFooter.tsx`](../codebase/planape.web.app/src/components/common/CreditsFooter.tsx), [`SettingsPage.tsx`](../codebase/planape.web.app/src/pages/SettingsPage.tsx)):** Redesigned the global footer into a clean colophon with a `Partners` link to `/settings#credits`, and relocated `CreditsCard` out of the `Archive & Data` danger zone into a dedicated bottom colophon section on `SettingsPage` featuring `MS` (**Mandal Softwares**, `mandalsoft.in`) and `EW` (**Etora Web Studio**, `etora.site`) studio monogram cards.
+  - **Share-Only UX, Instagram & Branded Image Cards ([`shareImage.ts`](../codebase/planape.web.app/src/lib/shareImage.ts), [`share.ts`](../codebase/planape.web.app/src/lib/share.ts), [`ShareCard.tsx`](../codebase/planape.web.app/src/components/common/ShareCard.tsx), [`ShareSheet.tsx`](../codebase/planape.web.app/src/components/common/ShareSheet.tsx)):** Replaced `Share/Refer` and `Refer` labels with **Share** across `CreditsFooter`, `SettingsPage`, `ProfileTab`, `CommunityTab`, and `QuestsBossTab`; added a `1080×1080` Canvas PNG share card generator (matching active skin & Ape mascot outfit) with Save/Copy Image preview and Web Share Level 2 file attachment across `ShareCard`, `ProfileTab`, `QuestsBossTab`, and `CelebrationOverlay`; added **Instagram** share action (native OS share sheet with image on mobile, PNG download + caption copy + Instagram launch on desktop); generated static `1200×630` [`og-share.png`](../codebase/planape.web.app/public/og-share.png) linked in [`index.html`](../codebase/planape.web.app/index.html) (`summary_large_image`).
+  - **Build & Lint Hygiene:** Added `'dev-dist'` to [`eslint.config.js`](../codebase/planape.web.app/eslint.config.js) ignores and `og-share.png` to [`copy-embedded.mjs`](../codebase/planape.web.app/scripts/copy-embedded.mjs) & [`.gitignore`](../.gitignore).
+  - **Verified:** `npm run lint` (0 errors), `tsc -p tsconfig.app.json --noEmit` (exit 0), `npm run build` (`2874` modules, `46` precache entries), and `npm run build:embedded` (`2874` modules -> `codebase/backend/public`).
 
 - **2026-12-18 (Installable PWA Fixes, Social Meta & UX Polish):**
   - **Root-Cause PWA Installability Fixes:** Moved `beforeinstallprompt` / `appinstalled` listeners out of lazy-loaded `SettingsPage` into early `<head>` capture in [`index.html`](../codebase/planape.web.app/index.html) (`window.__planapeInstallPrompt`) and global singleton [`pwaInstall.ts`](../codebase/planape.web.app/src/lib/pwaInstall.ts) initialized in [`main.tsx`](../codebase/planape.web.app/src/main.tsx) via `registerSW({ immediate: true })` (`virtual:pwa-register`, typed in [`vite-env.d.ts`](../codebase/planape.web.app/src/vite-env.d.ts)), wired through [`usePwaInstall.ts`](../codebase/planape.web.app/src/hooks/usePwaInstall.ts) (`useSyncExternalStore`).

@@ -18,7 +18,7 @@
 3. **Installable PWA (`vite-plugin-pwa` + Workbox):**
    - `index.html` captures `beforeinstallprompt` / `appinstalled` before bundle hydration into `window.__planapeInstallPrompt`, paired with `src/lib/pwaInstall.ts` (`registerSW({ immediate: true })` via `virtual:pwa-register`) and `usePwaInstall` (`useSyncExternalStore`) so install prompts are never missed on lazy routes.
    - `vite.config.ts` enables `devOptions` for local PWA testing, configures explicit manifest `id`, `192x192` + `512x512` `any` icons, dedicated `icon-maskable-512.png` (`maskable`), and `favicon.svg`, and sets `workbox.navigateFallbackDenylist` for `/api/`, `/horizon`, `/__/` (Firebase redirect auth), and `/firebase-messaging-sw.js`.
-   - Client-side referral & sharing (`src/lib/share.ts`) parses `?ref=<handle>` into `localStorage` (`planape-referred-by-v1`) and surfaces a 1-tap follow prompt inside `CommunityTab` without adding cleartext PII to the server.
+   - Client-side sharing & image cards (`src/lib/share.ts`, `src/lib/shareImage.ts`): renders `1080×1080` Canvas PNG share cards (matching active skin & Ape outfit) attached via Web Share Level 2 (`navigator.canShare({ files })`) plus Instagram/WhatsApp/Telegram/X flows, parses `?ref=<handle>` into `localStorage` (`planape-referred-by-v1`), and surfaces a 1-tap follow prompt inside `CommunityTab` without adding cleartext PII to the server.
 
 ---
 

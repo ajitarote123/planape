@@ -49,6 +49,7 @@ codebase/backend/public/workbox-*.js
 codebase/backend/public/registerSW.js
 codebase/backend/public/firebase-messaging-sw.js
 codebase/backend/public/favicon.svg
+codebase/backend/public/og-share.png
 
 # Raw COntent Files
 RawContent/
